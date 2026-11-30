@@ -404,8 +404,7 @@ fn verify_bundle_into(
         match resolve_manifest_identity_with_policy(&registry, &manifest, Some(&policy)) {
             Ok(identity) => {
                 if (options.require_signed_registry
-                    || (options.trust_policy.is_some()
-                        && !crate::trust_policy::has_direct_key_policy(&policy, &manifest)))
+                    || (options.trust_policy.is_some() && authorize(&policy, &manifest).is_err()))
                     && identity.registry_provenance_status != "trusted"
                 {
                     result.fail(
