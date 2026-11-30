@@ -284,6 +284,12 @@ def solve_scoped_field(
     and non-rectangular TCC constraints!
     """
     field.validate_model_wellformed()
+    if type(horizon) is not int or horizon < 0:
+        raise ValueError("horizon must be a non-negative integer")
+    if protection_scope not in {"none", "per_branch", "global_cross_branch"} or (field.protected_class is not None and protection_scope == "none"):
+        raise ValueError("invalid protection scope for field")
+    if field.examiner is not None and not enforce_examiner:
+        raise ValueError("cannot omit a declared examiner in a certificate; use a separately scoped model")
     eff_scope: ProtectionScope = "none" if field.protected_class is None else protection_scope
     digest = field.canonical_digest()
 
@@ -416,8 +422,17 @@ def build_complete_policy_language_certificate(
 ) -> TCCPolicyLanguageCertificate:
     """Build a complete policy-language certificate over bounded Pi_h(actions, obs_alphabet)."""
     field.validate_model_wellformed()
+    if type(horizon) is not int or horizon < 0:
+        raise ValueError("horizon must be a non-negative integer")
+    if protection_scope not in {"none", "per_branch", "global_cross_branch"} or (field.protected_class is not None and protection_scope == "none"):
+        raise ValueError("invalid protection scope for field")
+    if field.examiner is not None and not enforce_examiner:
+        raise ValueError("cannot omit a declared examiner in a certificate; use a separately scoped model")
     eff_scope: ProtectionScope = "none" if field.protected_class is None else protection_scope
     n_a = len(field.actions)
+    actual = {o for outcomes in field.transitions.values() for o, _ in outcomes}
+    if len(set(obs_alphabet)) != len(obs_alphabet) or not actual <= set(obs_alphabet):
+        raise ValueError("observation alphabet must cover all model observations without duplicates")
 
     def enum_all(h: int) -> tuple[Any, ...]:
         if h == 0:

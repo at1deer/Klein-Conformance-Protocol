@@ -2,7 +2,9 @@
 
 Architectural invariants (matching KCP's independent verifier boundary):
 - ZERO imports from `klein.tcc.engine` or `klein.sim`.
-- NEVER trusts self-declared claims inside certificates without independent recomputation:
+- Independently recomputes bounded feasibility and complete-language/frontier claims.
+  Accounting is PARTIAL_ARITHMETIC_REPLAY_ONLY: initialization, local control,
+  material alignment and causal attribution are not established by trace counts.
   1. Cryptographically verifies `cert.model_digest == field.canonical_digest()`.
   2. Independently replays primary policy traces and verifies exact worst-case budget.
   3. Enforces GLOBAL CROSS-BRANCH protected-distinction non-collision (both at every
@@ -50,6 +52,7 @@ class VerificationResult:
     replayed_b_ext: float | None = None
     replayed_protected_erasure_bits: float | None = None
     rigid_reference_verified: bool = False
+    accounting_claim_status: str = "NOT_APPLICABLE"
     jurisdiction: str = "PLANNING_MODEL"
     physical_execution_proved: bool = False
 
@@ -208,6 +211,20 @@ def verify_tcc_certificate(
 ) -> VerificationResult:
     """Independently verify a model-bound INDIVIDUAL_FEASIBILITY certificate."""
     reasons: list[str] = []
+    try:
+        field.validate_model_wellformed()
+    except (ValueError, TypeError) as exc:
+        reasons.append(f"invalid field model: {exc}")
+    if field.jurisdiction != "PLANNING_MODEL":
+        reasons.append("invalid field jurisdiction")
+    if cert.schema_version != "tcc-cert-v2-research":
+        reasons.append("invalid feasibility certificate schema_version")
+    if not _valid_scope(field, cert.protection_scope):
+        reasons.append("invalid protection_scope for field")
+    if field.examiner is None and (cert.examiner_recovery_policies or cert.examiner_reserve_viable is not None):
+        reasons.append("examiner claims without a declared examiner")
+    if field.examiner is not None and field.examiner.c_max_reserve_drain is None and cert.examiner_reserve_viable is not None:
+        reasons.append("reserve claim without declared reserve parameters")
 
     if cert.jurisdiction != "PLANNING_MODEL":
         reasons.append(f"invalid jurisdiction: {cert.jurisdiction}")
@@ -423,6 +440,7 @@ def verify_tcc_certificate(
         replayed_b_ext=replayed_b_ext,
         replayed_protected_erasure_bits=replayed_erasure,
         rigid_reference_verified=rigid_verified,
+        accounting_claim_status="PARTIAL_ARITHMETIC_REPLAY_ONLY" if cert.accounting is not None else "NOT_APPLICABLE",
     )
 
 
@@ -434,13 +452,17 @@ def verify_accounting_against_replay(
     horizon: int | None = None,
     rigid_reference_field: ScopedChangingField | None = None,
 ) -> tuple[bool, tuple[str, ...], bool]:
-    """Never trust self-declared accounting! Independently check against trace replay
-    and (when provided) the rigid reference field's actual covering number!
+    """Check arithmetic, replay statistics and optionally a reference covering number.
+
+    Does not establish causal allocation of work or physically audit the cut.
+    The caller must treat remaining declared accounting components as unverified.
     """
     reasons: list[str] = []
     if not _is_strict_nonneg_int(acc.kappa_open_rigid) or acc.kappa_open_rigid < 1:
         reasons.append("invalid kappa_open_rigid")
         return False, tuple(reasons), False
+    if not _accounting_numbers_finite(acc):
+        return False, ("non-finite or invalid accounting number",), False
     req = math.log2(acc.kappa_open_rigid)
     if abs(acc.required_bits - req) > 1e-9:
         reasons.append(f"required_bits {acc.required_bits} != log2({acc.kappa_open_rigid})")
@@ -484,11 +506,19 @@ def verify_accounting_against_replay(
     return (len(reasons) == 0), tuple(reasons), rigid_verified
 
 
+def _accounting_numbers_finite(acc: ActionDistributionAccounting) -> bool:
+    values = (acc.required_bits, acc.b_init, acc.delta_H0_contraction,
+              acc.delta_irrel_reversible, acc.b_loc, acc.b_ext, acc.protected_erasure_bits)
+    return all(type(v) in (int, float) and math.isfinite(v) for v in values)
+
+
 def verify_accounting(acc: ActionDistributionAccounting) -> bool:
     """Standalone arithmetic consistency check (ONLY checks internal arithmetic, NOT replay!).
     Prefer `verify_accounting_against_replay` or `verify_tcc_certificate` for full verification.
     """
     if not _is_strict_nonneg_int(acc.kappa_open_rigid) or acc.kappa_open_rigid < 1:
+        return False
+    if not _accounting_numbers_finite(acc):
         return False
     req = math.log2(acc.kappa_open_rigid)
     if abs(acc.required_bits - req) > 1e-9:
@@ -500,177 +530,143 @@ def verify_accounting(acc: ActionDistributionAccounting) -> bool:
     return acc.conservation_holds == expected_holds and expected_holds
 
 
+def _valid_scope(field: ScopedChangingField, scope: str) -> bool:
+    return (scope in {"global_cross_branch", "per_branch", "none"}
+            and (field.protected_class is None or scope != "none"))
+
+
+def _enum_policies(horizon: int, n_actions: int, alphabet: tuple[Any, ...]):
+    """All syntactic bounded trees, including unreachable branches (explicit alphabet)."""
+    if horizon == 0:
+        return (STOP,)
+    ch = _enum_policies(horizon - 1, n_actions, alphabet)
+    return (STOP,) + tuple(
+        (a, tuple(zip(alphabet, children)))
+        for a in range(n_actions)
+        for children in product(ch, repeat=len(alphabet))
+    )
+
+
+def _complete_header(field: ScopedChangingField, cert: Any, kind: str,
+                     version: str, alphabet: tuple[Any, ...]) -> tuple[str, ...]:
+    try:
+        field.validate_model_wellformed()
+        if (cert.schema_version != version or cert.cert_kind != kind
+                or cert.jurisdiction != "PLANNING_MODEL"
+                or field.jurisdiction != "PLANNING_MODEL"
+                or cert.physical_execution_proved is not False
+                or cert.field_id != field.field_id
+                or cert.model_digest != field.canonical_digest()
+                or not _is_strict_nonneg_int(cert.horizon)
+                or not _valid_scope(field, cert.protection_scope)):
+            return ("invalid complete certificate header/digest/scope",)
+        actual = {o for outcomes in field.transitions.values() for o, _ in outcomes}
+        if not isinstance(alphabet, tuple) or len(set(alphabet)) != len(alphabet) or not actual <= set(alphabet):
+            return ("observation alphabet omits model observations or contains duplicate symbols",)
+    except (ValueError, TypeError, AttributeError, KeyError):
+        return ("invalid complete certificate inputs",)
+    return ()
+
+
+def _examiner_recoverable(ex: ExaminerSpec, belief: frozenset[Any]) -> bool:
+    # Enumerate independent recovery policies without importing the planner.
+    alphabet = tuple(sorted({o for outcomes in ex.recovery_table.values() for o, _ in outcomes}, key=repr))
+    for ep in _enum_policies(ex.horizon, len(ex.recovery_costs), alphabet):
+        ok, costs, _, _, _ = _replay_policy_traces(
+            ex.recovery_table, ex.recovery_costs, belief, ex.safe, ex.recovered, ep, ex.horizon)
+        if ok and costs:
+            v = _vec_join(costs)
+            if ex.budget_cap is None or all(x <= y for x, y in zip(v, ex.budget_cap)):
+                return True
+    return False
+
+
+def _admissible_budget(field: ScopedChangingField, policy: Any, horizon: int,
+                       scope: str) -> tuple[int, ...] | None:
+    ok, costs, pref, term, _ = _replay_policy_traces(
+        field.transitions, field.costs, field.initial, field.safe, field.goal, policy, horizon)
+    if not ok or not costs:
+        return None
+    pc = field.protected_class
+    if pc is not None:
+        seen = {}
+        for s0, step, hist, st in pref:
+            key = (step, st) if scope == "global_cross_branch" else (hist, st)
+            if key in seen and seen[key] != pc[s0]:
+                return None
+            seen[key] = pc[s0]
+        if scope == "global_cross_branch":
+            terminal = {}
+            for s0, st in term:
+                if st in terminal and terminal[st] != pc[s0]:
+                    return None
+                terminal[st] = pc[s0]
+    if field.examiner is not None:
+        ex = field.examiner
+        beliefs: dict[tuple[Any, ...], set[Any]] = defaultdict(set)
+        for _s0, _step, hist, st in pref:
+            beliefs[tuple((a, ex.disclose(o)) for a, o in hist)].add(st)
+        if not all(_examiner_recoverable(ex, frozenset(b)) for b in beliefs.values()):
+            return None
+    return _vec_join(costs)
+
+
 def verify_pareto_optimality_certificate(
     field: ScopedChangingField,
     cert: TCCParetoFrontierCertificate,
     obs_alphabet: tuple[Any, ...],
 ) -> VerificationResult:
-    """Independently verify a PARETO_OPTIMALITY certificate against exhaustive policy
-    enumeration over bounded Pi_h(actions, obs_alphabet) (proving BOTH soundness of
-    every member certificate AND completeness/non-dominance of the full frontier!).
-    """
-    if cert.cert_kind != "PARETO_OPTIMALITY" or cert.jurisdiction != "PLANNING_MODEL" or cert.physical_execution_proved is not False:
-        return VerificationResult(valid=False, reasons=("invalid Pareto certificate header",), cert_kind=cert.cert_kind)
-    if cert.model_digest != field.canonical_digest():
-        return VerificationResult(valid=False, reasons=("Pareto certificate model_digest mismatch",), cert_kind=cert.cert_kind)
-
-    claimed_vecs: set[tuple[int, ...]] = set()
+    """Exact frontier over the declared bounded policy alphabet, not a hardware claim."""
+    reasons = _complete_header(field, cert, "PARETO_OPTIMALITY", "tcc-pareto-v2-research", obs_alphabet)
+    if reasons:
+        return VerificationResult(False, reasons, cert_kind=cert.cert_kind)
+    claimed = set()
     for mc in cert.member_certificates:
         vr = verify_tcc_certificate(field, mc)
-        if not vr.valid:
-            return VerificationResult(valid=False, reasons=("member feasibility cert failed",) + vr.reasons, cert_kind=cert.cert_kind)
-        if mc.horizon != cert.horizon or mc.protection_scope != cert.protection_scope:
-            return VerificationResult(valid=False, reasons=("member cert horizon/scope mismatch",), cert_kind=cert.cert_kind)
-        claimed_vecs.add(mc.budget_vector)
+        if not vr.valid or mc.horizon != cert.horizon or mc.protection_scope != cert.protection_scope:
+            return VerificationResult(False, ("invalid member certificate or scope",) + vr.reasons, cert_kind=cert.cert_kind)
+        claimed.add(mc.budget_vector)
+    valid_vecs = set()
+    for p in _enum_policies(cert.horizon, len(field.actions), obs_alphabet):
+        v = _admissible_budget(field, p, cert.horizon, cert.protection_scope)
+        if v is not None:
+            valid_vecs.add(v)
+    frontier = {v for v in valid_vecs if not any(u != v and all(a <= b for a,b in zip(u,v)) for u in valid_vecs)}
+    if claimed != frontier:
+        return VerificationResult(False, (f"Pareto frontier mismatch: claimed {sorted(claimed)} != true {sorted(frontier)}",), cert_kind=cert.cert_kind)
+    return VerificationResult(True, (), cert_kind=cert.cert_kind)
 
-    # Independently enumerate ALL policies in Pi_h(actions, obs_alphabet) to verify no dominating or missing point exists!
-    n_a = len(field.actions)
 
-    def enum_all(h: int) -> tuple[Any, ...]:
-        if h == 0:
-            return (STOP,)
-        ch = enum_all(h - 1)
-        return (STOP,) + tuple(
-            (a, tuple(zip(obs_alphabet, tup)))
-            for a in range(n_a)
-            for tup in product(ch, repeat=len(obs_alphabet))
-        )
-
-    def examiner_recoverable_independent(ex: ExaminerSpec, bel: frozenset[Any]) -> bool:
-        # Independent bounded-horizon check for examiner recoverability
-        ex_obs = sorted({o for outs in ex.recovery_table.values() for o, _ in outs} | {0})
-        n_ea = len(ex.recovery_costs)
-
-        def enum_ex(h: int) -> tuple[Any, ...]:
-            if h == 0:
-                return (STOP,)
-            ch = enum_ex(h - 1)
-            return (STOP,) + tuple(
-                (a, tuple(zip(ex_obs, tup)))
-                for a in range(n_ea)
-                for tup in product(ch, repeat=len(ex_obs))
-            )
-
-        for ep in enum_ex(ex.horizon):
-            ok_e, costs_e, _, _, _ = _replay_policy_traces(
-                ex.recovery_table, ex.recovery_costs, bel, ex.safe, ex.recovered, ep, ex.horizon
-            )
-            if ok_e and costs_e:
-                vb = _vec_join(costs_e)
-                if ex.budget_cap is None or all(vb[i] <= ex.budget_cap[i] for i in range(len(vb))):
-                    return True
-        return False
-
-    all_valid_vecs: set[tuple[int, ...]] = set()
-    for p in enum_all(cert.horizon):
-        ok, lcosts, pref, term, _tr = _replay_policy_traces(
-            field.transitions, field.costs, field.initial, field.safe, field.goal, p, cert.horizon
-        )
-        if not ok or not lcosts:
+def _rectangular_language(policies: frozenset[Any], h: int, alphabet: tuple[Any, ...], n_actions: int) -> bool:
+    if h == 0:
+        return True
+    for a in range(n_actions):
+        rows = {tuple(dict(p[1])[o] for o in alphabet) for p in policies if p is not STOP and p[0] == a}
+        if not rows:
             continue
-        # Check protection scope
-        if field.protected_class is not None and cert.protection_scope == "global_cross_branch":
-            pc = field.protected_class
-            by_ss: dict[tuple[int, Any], Any] = {}
-            by_ts: dict[Any, Any] = {}
-            coll = False
-            for s0, step, _h, st in pref:
-                k = (step, st)
-                if k in by_ss and by_ss[k] != pc[s0]:
-                    coll = True
-                    break
-                by_ss[k] = pc[s0]
-            if not coll:
-                for s0, ts in term:
-                    if ts in by_ts and by_ts[ts] != pc[s0]:
-                        coll = True
-                        break
-                    by_ts[ts] = pc[s0]
-            if coll:
-                continue
-        elif field.protected_class is not None and cert.protection_scope == "per_branch":
-            pc = field.protected_class
-            by_hs: dict[tuple[tuple[Any, ...], Any], Any] = {}
-            coll = False
-            for s0, _step, hst, st in pref:
-                k = (hst, st)
-                if k in by_hs and by_hs[k] != pc[s0]:
-                    coll = True
-                    break
-                by_hs[k] = pc[s0]
-            if coll:
-                continue
-
-        if field.examiner is not None:
-            ex = field.examiner
-            ex_bels: dict[tuple[Any, ...], set[Any]] = defaultdict(set)
-            for _s0, _step, raw_h, st in pref:
-                ex_bels[tuple((a, ex.disclose(o)) for a, o in raw_h)].add(st)
-            if not all(examiner_recoverable_independent(ex, frozenset(b)) for b in ex_bels.values()):
-                continue
-        all_valid_vecs.add(_vec_join(lcosts))
-
-    true_pareto = {
-        v for v in all_valid_vecs
-        if not any(u != v and all(a <= b for a, b in zip(u, v)) for u in all_valid_vecs)
-    }
-    if claimed_vecs != true_pareto:
-        return VerificationResult(
-            valid=False,
-            reasons=(f"Pareto frontier mismatch: claimed {sorted(claimed_vecs)} != true {sorted(true_pareto)}",),
-            cert_kind=cert.cert_kind,
-        )
-    return VerificationResult(valid=True, reasons=(), cert_kind=cert.cert_kind)
+        projections = [frozenset(row[i] for row in rows) for i in range(len(alphabet))]
+        if rows != set(product(*projections)):
+            return False
+        if not all(_rectangular_language(p, h-1, alphabet, n_actions) for p in projections):
+            return False
+    return True
 
 
 def verify_policy_language_certificate(
     field: ScopedChangingField,
     cert: TCCPolicyLanguageCertificate,
 ) -> VerificationResult:
-    """Independently verify BOTH soundness (every claimed policy passes) AND completeness
-    (every omitted policy in Pi_h fails) of a COMPLETE_POLICY_LANGUAGE certificate.
-    """
-    if cert.cert_kind != "COMPLETE_POLICY_LANGUAGE" or cert.model_digest != field.canonical_digest():
-        return VerificationResult(valid=False, reasons=("invalid policy-language certificate header/digest",), cert_kind=cert.cert_kind)
-    n_a = len(field.actions)
-
-    def enum_all(h: int) -> tuple[Any, ...]:
-        if h == 0:
-            return (STOP,)
-        ch = enum_all(h - 1)
-        return (STOP,) + tuple(
-            (a, tuple(zip(cert.obs_alphabet, tup)))
-            for a in range(n_a)
-            for tup in product(ch, repeat=len(cert.obs_alphabet))
-        )
-
-    for p in enum_all(cert.horizon):
-        ok, lcosts, pref, term, _tr = _replay_policy_traces(
-            field.transitions, field.costs, field.initial, field.safe, field.goal, p, cert.horizon
-        )
-        valid_p = ok and bool(lcosts)
-        if valid_p and field.protected_class is not None and cert.protection_scope == "global_cross_branch":
-            pc = field.protected_class
-            by_ss: dict[tuple[int, Any], Any] = {}
-            by_ts: dict[Any, Any] = {}
-            for s0, step, _h, st in pref:
-                if (step, st) in by_ss and by_ss[(step, st)] != pc[s0]:
-                    valid_p = False
-                    break
-                by_ss[(step, st)] = pc[s0]
-            if valid_p:
-                for s0, ts in term:
-                    if ts in by_ts and by_ts[ts] != pc[s0]:
-                        valid_p = False
-                        break
-                    by_ts[ts] = pc[s0]
-        if valid_p != (p in cert.accepted_policies):
-            return VerificationResult(
-                valid=False,
-                reasons=(f"policy language discrepancy on policy {p}: true={valid_p}, claimed={p in cert.accepted_policies}",),
-                cert_kind=cert.cert_kind,
-            )
-    return VerificationResult(valid=True, reasons=(), cert_kind=cert.cert_kind)
+    """Verify the complete accepted set AND its rectangularity metadata."""
+    reasons = _complete_header(field, cert, "COMPLETE_POLICY_LANGUAGE", "tcc-lang-v2-research", cert.obs_alphabet)
+    if reasons:
+        return VerificationResult(False, reasons, cert_kind=cert.cert_kind)
+    actual = frozenset(p for p in _enum_policies(cert.horizon, len(field.actions), cert.obs_alphabet)
+                       if _admissible_budget(field, p, cert.horizon, cert.protection_scope) is not None)
+    if cert.accepted_policies != actual:
+        return VerificationResult(False, ("policy language mismatch: missing or extra accepted policies",), cert_kind=cert.cert_kind)
+    if cert.is_rectangular_dtta is not _rectangular_language(actual, cert.horizon, cert.obs_alphabet, len(field.actions)):
+        return VerificationResult(False, ("rectangularity claim mismatch",), cert_kind=cert.cert_kind)
+    return VerificationResult(True, (), cert_kind=cert.cert_kind)
 
 
 def verify_pdsw_certificate(
@@ -708,7 +704,7 @@ def verify_mic_certificate(
 ) -> bool:
     if cert.cert_kind != "MINIMAL_INCOMPATIBILITY" or cert.jurisdiction != "PLANNING_MODEL" or cert.physical_execution_proved is not False:
         return False
-    if not cert.core_indices or len(set(cert.core_indices)) != len(cert.core_indices):
+    if not cert.core_indices or any(not _is_strict_nonneg_int(i) or i >= len(substrates) for i in cert.core_indices) or len(set(cert.core_indices)) != len(cert.core_indices):
         return False
     if set(cert.leave_one_out_witnesses.keys()) != set(cert.core_indices):
         return False

@@ -147,6 +147,20 @@ class ScopedChangingField:
             raise ValueError("boundary_cut.action_roles length must match actions length")
         if not self.initial:
             raise ValueError("initial belief must be nonempty")
+        if self.examiner is not None:
+            ex = self.examiner
+            if not isinstance(ex.horizon, int) or isinstance(ex.horizon, bool) or ex.horizon < 0:
+                raise ValueError("examiner horizon must be a non-negative integer")
+            if not ex.recovery_costs or not ex.recovery_costs[0]:
+                raise ValueError("examiner costs must have nonempty dimensions")
+            exdim = len(ex.recovery_costs[0])
+            if any(len(c) != exdim or any(type(x) is not int or x < 0 for x in c) for c in ex.recovery_costs):
+                raise ValueError("invalid examiner cost vectors")
+            if ex.budget_cap is not None and (len(ex.budget_cap) != exdim or any(type(x) is not int or x < 0 for x in ex.budget_cap)):
+                raise ValueError("invalid examiner budget cap")
+            if any(v is not None and (type(v) is not int or v < 0) for v in
+                   (ex.c_max_reserve_drain, ex.refill_threshold, ex.refill_amount)):
+                raise ValueError("invalid examiner reserve parameters")
         if self.protected_class is not None:
             for s in self.initial:
                 if s not in self.protected_class:
