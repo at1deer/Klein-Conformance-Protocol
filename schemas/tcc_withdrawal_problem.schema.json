@@ -1,0 +1,259 @@
+{
+  "$defs": {
+    "Examiner": {
+      "additionalProperties": false,
+      "description": "One separately budgeted command per terminal observation, restoring preparation.",
+      "properties": {
+        "actions": {
+          "maxProperties": 32,
+          "minProperties": 1,
+          "patternProperties": {
+            "^[A-Za-z0-9_.:-]{1,64}$": {
+              "items": {
+                "anyOf": [
+                  {
+                    "exclusiveMaximum": 64,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "maxItems": 64,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "title": "Actions",
+          "type": "object"
+        },
+        "max_commands_per_execution": {
+          "const": 1,
+          "title": "Max Commands Per Execution",
+          "type": "integer"
+        },
+        "observations": {
+          "items": {
+            "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+            "type": "string"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "title": "Observations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "observations",
+        "actions",
+        "max_commands_per_execution"
+      ],
+      "title": "Examiner",
+      "type": "object"
+    },
+    "FaultWorld": {
+      "additionalProperties": false,
+      "description": "Every candidate program has a row; null denotes no safe successful outcome.",
+      "properties": {
+        "name": {
+          "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "outcomes": {
+          "maxProperties": 32,
+          "minProperties": 1,
+          "patternProperties": {
+            "^[A-Za-z0-9_.:-]{1,64}$": {
+              "items": {
+                "anyOf": [
+                  {
+                    "exclusiveMaximum": 64,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "maxItems": 64,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "title": "Outcomes",
+          "type": "object"
+        }
+      },
+      "required": [
+        "name",
+        "outcomes"
+      ],
+      "title": "FaultWorld",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "controller_observations": {
+      "anyOf": [
+        {
+          "items": {
+            "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+            "type": "string"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Controller Observations"
+    },
+    "examiner": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Examiner"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "fault_worlds": {
+      "items": {
+        "$ref": "#/$defs/FaultWorld"
+      },
+      "maxItems": 16,
+      "minItems": 1,
+      "title": "Fault Worlds",
+      "type": "array"
+    },
+    "generators": {
+      "maxProperties": 64,
+      "patternProperties": {
+        "^[A-Za-z0-9_.:-]{1,64}$": {
+          "items": {
+            "exclusiveMaximum": 64,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "title": "Generators",
+      "type": "object"
+    },
+    "goal": {
+      "items": {
+        "exclusiveMaximum": 64,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "title": "Goal",
+      "type": "array"
+    },
+    "initial": {
+      "items": {
+        "exclusiveMaximum": 64,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "maxItems": 16,
+      "minItems": 1,
+      "title": "Initial",
+      "type": "array"
+    },
+    "jurisdiction": {
+      "const": "PLANNING_MODEL",
+      "title": "Jurisdiction",
+      "type": "string"
+    },
+    "max_material_cost": {
+      "maximum": 256,
+      "minimum": 0,
+      "title": "Max Material Cost",
+      "type": "integer"
+    },
+    "max_programs": {
+      "maximum": 32,
+      "minimum": 1,
+      "title": "Max Programs",
+      "type": "integer"
+    },
+    "model_id": {
+      "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+      "title": "Model Id",
+      "type": "string"
+    },
+    "physical_execution_proved": {
+      "const": false,
+      "title": "Physical Execution Proved",
+      "type": "boolean"
+    },
+    "protected_pairs": {
+      "items": {
+        "items": {
+          "exclusiveMaximum": 64,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "maxItems": 2,
+        "minItems": 2,
+        "type": "array"
+      },
+      "maxItems": 120,
+      "title": "Protected Pairs",
+      "type": "array"
+    },
+    "protection_stage": {
+      "enum": [
+        "prepared",
+        "terminal",
+        "corrected"
+      ],
+      "title": "Protection Stage",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "klein.tcc.withdrawal_problem.v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "state_count": {
+      "maximum": 64,
+      "minimum": 1,
+      "title": "State Count",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "jurisdiction",
+    "physical_execution_proved",
+    "schema_version",
+    "model_id",
+    "state_count",
+    "initial",
+    "generators",
+    "max_material_cost",
+    "max_programs",
+    "controller_observations",
+    "fault_worlds",
+    "goal",
+    "protected_pairs",
+    "protection_stage",
+    "examiner"
+  ],
+  "title": "WithdrawalProblem",
+  "type": "object"
+}

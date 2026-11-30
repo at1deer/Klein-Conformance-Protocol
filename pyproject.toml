@@ -57,6 +57,7 @@ dev = [
 ]
 crypto = [
     "cryptography>=42",
+    "jsonschema>=4.0.0",
 ]
 
 [project.urls]
@@ -77,6 +78,7 @@ klein-run-manifest = "klein.tools.run_manifest:main"
 klein-verify-run = "klein.tools.verify_run:main"
 klein-run-bundle = "klein.tools.run_bundle:main"
 klein-verify-bundle = "klein.tools.verify_bundle:main"
+klein-tcc = "klein.tools.tcc:main"
 klein-backend-registry = "klein.tools.backend_registry:main"
 klein-backend-capabilities = "klein.tools.backend_capabilities:main"
 klein-conformance-levels = "klein.tools.conformance_levels:main"
