@@ -1,10 +1,12 @@
-# TAE Research Ledger — The Last Equation (Updated through TAE-008)
+# TAE Research Ledger — The Last Equation (Historical record through TAE-008F)
 
 **Branch:** `research/tae-last-equation-frontier` (based on `research/tae-last-equation` commit `4690aeb2ba4c47dfe479c8ba946d02070229ddac`)
 **Date:** 2026-11-29
 **Status:** Active research program (TAE-000 through TAE-008 replayed; scoped recovery adjudication complete locally; **not merged to `main` or public alpha**).
 
 ---
+
+**Successor:** See [TAE-009](TAE-009.md) and the [1.0.0a2 release ledger](RELEASE-LEDGER.md) for the subsequent authorized planning/evidence work. The historical 008F gate below is retained in its original scope.
 
 ## 1. Program Summary & TAE-008 Pivot
 

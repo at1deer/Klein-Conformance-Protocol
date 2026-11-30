@@ -1,3 +1,42 @@
+# KCP 1.0.0a2 — The Last Equation
+
+This scoped alpha adds a finite planning instrument for paying for a declared
+reversible preparation, choosing a bounded set of primary programs, and
+checking an independently budgeted correction channel. It retains the
+original route-cost planner. Nothing here certifies hardware or establishes
+that physical execution occurred.
+
+From the release source tree, in a Python 3.10–3.12 virtual environment:
+
+```sh
+python -m pip install '.[dev,crypto]'
+klein-tcc plan examples/tcc/correctable-blind.json --certificate correctable.json
+klein-tcc verify examples/tcc/correctable-blind.json correctable.json
+python tools/verify_tae_release.py --out ../tae-cli-evidence
+python tools/replay_tae.py --out ../tae-historical-evidence
+```
+
+The TCC CLI will not overwrite an existing certificate file. Its certificate
+proves feasibility in the supplied planning model only; search failure under a
+resource cap is inconclusive. The mathematical minimum reported for the
+20-site study is a distinct claim, proved and checked by an independent
+finite oracle in [TAE-009](research/tae/TAE-009.md), not asserted by a
+feasibility witness. The worked system is DMF-inspired, not a physical
+microfluidic test or a new device adapter.
+
+The existing independent KCP bundle verifier now carries lower-layer failure
+into the final verdict, reports policy provenance, and supports requiring
+declared capabilities. A consistent bundle that supplies its own trust
+policy is not equivalent to trust selected by the verifier's operator. Rust
+parity refers to the existing run-bundle and canonicalization scope, not new
+TCC certificate support or equality of every diagnostic.
+
+See [the research ledger](research/tae/LEDGER.md) for historical negative
+results, and [the release ledger](research/tae/RELEASE-LEDGER.md) for the
+current scope and reproducibility gates.
+
+---
+
 # KCP Core Evidence/Execution Alpha - 1.0.0a0
 
 ## Public-alpha mirror patch
