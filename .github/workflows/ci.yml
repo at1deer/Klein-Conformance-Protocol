@@ -145,6 +145,11 @@ jobs:
           klein-conform --suite tests/vectors/v1 --category negative --backend full_simulator --json > negative-results.json
           cat negative-results.json
 
+      - name: Replay historical TAE research and verify installed planning examples
+        run: |
+          python tools/replay_tae.py --out tae-historical-evidence
+          python tools/verify_tae_release.py --out tae-cli-evidence
+
       - name: Check v1 golden freshness
         run: klein-regen-v1-goldens --suite tests/vectors/v1 --backend full_simulator --check
       

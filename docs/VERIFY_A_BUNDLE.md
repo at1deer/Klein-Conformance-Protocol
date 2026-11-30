@@ -23,6 +23,22 @@ klein-verify-bundle tests/fixtures/run_bundle/valid_signed_run_with_capabilities
 
 Use JSON output for automation. It reports verifier status, checks, bindings, and trusted key ids.
 
+## Set the verification scope explicitly
+
+```bash
+klein-verify-bundle tests/fixtures/run_bundle/valid_signed_run_with_capabilities.kcprun --require-backend-capabilities --json
+klein-verify-bundle MEMBER.kcprun --trust-policy OPERATOR_POLICY.json --json
+```
+
+The first command requires an applicable, checked capability declaration. The
+second uses an operator-supplied policy for verification rather than relying on
+the policy shipped with the archive. The JSON bindings distinguish `bundled`
+from `externally_supplied`; choosing a file that merely repeats the supplied
+policy does not independently establish trust. The bundled policy remains an
+integrity-checked archive member. A failed supporting check cannot be promoted
+to an overall pass. Unsupported inputs or required checks that cannot be
+evaluated do not prove conformance.
+
 ## What Is Checked
 
 The verifier checks:
