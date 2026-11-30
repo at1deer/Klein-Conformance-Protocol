@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
@@ -335,7 +334,7 @@ def _verify_report_binding(
         return
     try:
         report = parse_ijson(conformance_report_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         result.report_binding_status = "fail"
         result.add_error("RUN_MANIFEST_INVALID", str(exc), check="report_binding_status")
         return
@@ -399,7 +398,15 @@ def _finish(result: SignedConformanceResult) -> SignedConformanceResult:
         result.trust_status,
         result.artifact_binding_status,
     ]
-    result.overall_status = "pass" if all(status == "pass" for status in required_statuses) else "fail"
+    result.overall_status = (
+        "pass"
+        if all(status == "pass" for status in required_statuses)
+        and result.report_binding_status in {"pass", "not_applicable"}
+        and result.backend_identity_registry_status in {"pass", "not_applicable"}
+        and result.backend_identity_resolution_status in {"pass", "not_applicable"}
+        and not result.errors
+        else "fail"
+    )
     return result
 
 

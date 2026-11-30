@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any
+from zipfile import BadZipFile
 
 from klein.artifacts import ArtifactValidationError, canonical_artifact_hash, validate_artifact
 from klein.bundle.archive import load_bundle_source
@@ -25,6 +26,7 @@ def verify_run_bundle(
     bundle_path: Path,
     *,
     backend_registry_path: Path | None = None,
+    trust_policy_path: Path | None = None,
     require_signed_registry: bool = False,
     require_backend_capabilities: bool = False,
 ) -> RunBundleResult:
@@ -40,10 +42,12 @@ def verify_run_bundle(
         _verify_entry_hashes(result, source.root, source.bundle)
         if result.bundle_entry_hash_status == "pass":
             _verify_artifact_entry(result, source.root / str(source.bundle.entries["artifact"]))
+            policy_path = trust_policy_path or source.root / str(source.bundle.entries["trust_policy"])
+            result.trust_policy_source = "externally_supplied" if trust_policy_path is not None else "bundled"
             signed = verify_signed_conformance(
                 hail_path=source.root / str(source.bundle.entries["hail"]),
                 manifest_path=source.root / str(source.bundle.entries["run_manifest"]),
-                trust_policy_path=source.root / str(source.bundle.entries["trust_policy"]),
+                trust_policy_path=policy_path,
                 artifact_path=source.root / str(source.bundle.entries["artifact"]),
                 conformance_report_path=_optional_path(source.root, source.bundle.entries.get("conformance_report")),
                 backend_registry_path=backend_registry_path
@@ -72,6 +76,7 @@ def verify_run_bundle(
                 source.bundle,
                 backend_registry_path
                 or _optional_path(source.root, source.bundle.entries.get("backend_registry")),
+                trust_policy_path=policy_path,
                 require_backend_capabilities=require_backend_capabilities,
             )
             if not signed.ok:
@@ -87,7 +92,10 @@ def verify_run_bundle(
             and result.bundle_entry_hash_status == "pass"
             and result.artifact_schema_status == "pass"
             and result.signed_conformance_status == "pass"
-            and result.backend_capability_scope_status in {"pass", "not_evaluated", "not_applicable"}
+            and result.backend_capability_scope_status in {"pass", "not_applicable"}
+            and (not require_backend_capabilities or result.backend_capabilities_present)
+            and result.conformance_level_error_code is None
+            and not result.errors
             else "fail"
         )
         return result
@@ -98,6 +106,10 @@ def verify_run_bundle(
         else:
             result.bundle_entry_hash_status = "fail"
         result.add_error(exc.error_code, str(exc), check=check)
+        result.overall_status = "fail"
+        return result
+    except (OSError, ValueError, TypeError, RuntimeError, BadZipFile, NotImplementedError) as exc:
+        result.add_error("RUN_BUNDLE_INVALID", str(exc), check="bundle_schema_status")
         result.overall_status = "fail"
         return result
     finally:
@@ -180,6 +192,7 @@ def _verify_backend_capabilities(
     bundle: RunBundle,
     backend_registry_path: Path | None,
     *,
+    trust_policy_path: Path,
     require_backend_capabilities: bool,
 ) -> None:
     capability_path = _optional_path(root, bundle.entries.get("backend_capabilities"))
@@ -200,7 +213,7 @@ def _verify_backend_capabilities(
         declaration = load_backend_capability_declaration(capability_path)
         level_result = verify_capability_declared_levels(declaration)
         registry = None if backend_registry_path is None else load_backend_identity_registry(backend_registry_path)
-        trust_policy = load_trust_policy(root / str(bundle.entries["trust_policy"]))
+        trust_policy = load_trust_policy(trust_policy_path)
         manifest = json.loads((root / str(bundle.entries["run_manifest"])).read_text(encoding="utf-8"))
         payload = manifest.get("payload", {}) if isinstance(manifest, dict) else {}
         verification = verify_backend_capability_declaration(
@@ -231,6 +244,12 @@ def _verify_backend_capabilities(
     result.conformance_level_catalog_status = level_result.catalog_status
     result.conformance_level_dependency_status = level_result.dependency_status
     result.conformance_level_error_code = level_result.error_code
+    if not level_result.ok:
+        result.add_error(
+            level_result.error_code or "CONFORMANCE_LEVEL_CLAIM_INVALID",
+            level_result.message or "invalid conformance level claim",
+            check="conformance_level_catalog_status",
+        )
     if not verification.ok:
         result.add_error(
             verification.error_code or "BACKEND_CAPABILITY_DECLARATION_INVALID",

@@ -64,6 +64,7 @@ class RunBundleResult:
     hail_chain_digest: str | None = None
     run_manifest_key_ids: list[str] = field(default_factory=list)
     trust_status: str = "not_evaluated"
+    trust_policy_source: str = "not_evaluated"
     backend_id: str | None = None
     profile_id: str | None = None
     artifact_hash: str | None = None

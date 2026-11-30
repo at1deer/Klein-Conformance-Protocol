@@ -144,6 +144,12 @@
       ],
       "additionalProperties": false,
       "properties": {
+        "run_bundle_status": {
+          "$ref": "#/definitions/status"
+        },
+        "trust_policy_source": {
+          "enum": ["not_evaluated", "bundled", "externally_supplied"]
+        },
         "artifact_hash": {
           "type": [
             "string",

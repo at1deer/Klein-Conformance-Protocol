@@ -44,6 +44,7 @@ def verify_bundle_independently(
     bundle_path: Path,
     *,
     backend_registry_path: Path | None = None,
+    trust_policy_path: Path | None = None,
     require_signed_registry: bool = False,
     require_backend_capabilities: bool = False,
 ) -> IndependentVerifierResult:
@@ -51,6 +52,7 @@ def verify_bundle_independently(
     bundle_result = verify_run_bundle(
         bundle_path,
         backend_registry_path=backend_registry_path,
+        trust_policy_path=trust_policy_path,
         require_signed_registry=require_signed_registry,
         require_backend_capabilities=require_backend_capabilities,
     )
@@ -95,6 +97,8 @@ def verify_bundle_independently(
         "conformance_report": _signed_check(signed_checks, "report_binding_status", bundle_result),
     }
     bindings = {
+        "run_bundle_status": bundle_result.overall_status,
+        "trust_policy_source": bundle_result.trust_policy_source,
         "artifact_hash": bundle_result.artifact_hash,
         "hail_digest": bundle_result.hail_digest,
         "hail_chain_digest": bundle_result.hail_chain_digest,
@@ -135,7 +139,7 @@ def verify_bundle_independently(
         "conformance_level_error_code": bundle_result.conformance_level_error_code,
     }
     return IndependentVerifierResult(
-        overall_status="pass" if _all_required_pass(checks) else "fail",
+        overall_status="pass" if bundle_result.ok and _all_required_pass(checks) else "fail",
         bundle_format=bundle_result.bundle_format,
         bundle_path=str(bundle_path),
         checks=checks,

@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
-import json
 import shutil
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from zipfile import ZIP_DEFLATED, ZipFile
+
+_MAX_BUNDLE_BYTES = 64 * 1024 * 1024
+_MAX_BUNDLE_MEMBERS = 64
+_MAX_MANIFEST_BYTES = 1024 * 1024
 
 from klein.bundle.model import (
     RUN_BUNDLE_EXTENSION,
@@ -63,37 +66,60 @@ def _load_directory_manifest(root: Path) -> RunBundle:
     bundle_path = root / "bundle.json"
     if not bundle_path.exists():
         raise RunBundleError("RUN_BUNDLE_MISSING_ENTRY", "bundle.json is required")
+    if bundle_path.is_symlink() or not bundle_path.is_file():
+        raise RunBundleError("RUN_BUNDLE_INVALID", "bundle.json must be a regular file")
+    if bundle_path.stat().st_size > _MAX_MANIFEST_BYTES:
+        raise RunBundleError("RUN_BUNDLE_INVALID", "bundle.json exceeds size limit")
     try:
         data = parse_ijson(bundle_path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
+    except (ValueError, RecursionError) as exc:
         raise RunBundleError("RUN_BUNDLE_INVALID", f"bundle.json parse failed: {exc}") from exc
     return validate_run_bundle_structure(data)
 
 
 def _validate_directory_members(root: Path, bundle: RunBundle) -> None:
     expected = {"bundle.json"} | declared_entry_paths(bundle)
-    actual = {
-        _portable_relative(path.relative_to(root))
-        for path in root.rglob("*")
-        if path.is_file()
-    }
-    extra = actual - expected
-    if extra:
-        raise RunBundleError(
-            "RUN_BUNDLE_INVALID",
-            f"bundle contains undeclared file(s): {', '.join(sorted(extra))}",
-        )
+    count = size = 0
+    pending = [root]
+    while pending:
+        directory = pending.pop()
+        for path in directory.iterdir():
+            count += 1
+            if count > _MAX_BUNDLE_MEMBERS:
+                raise RunBundleError("RUN_BUNDLE_INVALID", "bundle exceeds member limit")
+            if path.is_symlink():
+                raise RunBundleError("RUN_BUNDLE_INVALID", "bundle contains a symbolic link")
+            if path.is_dir():
+                pending.append(path)
+                continue
+            if not path.is_file():
+                raise RunBundleError("RUN_BUNDLE_INVALID", "bundle contains a nonregular member")
+            if _portable_relative(path.relative_to(root)) not in expected:
+                raise RunBundleError("RUN_BUNDLE_INVALID", "bundle contains an undeclared file")
+            size += path.stat().st_size
+            if size > _MAX_BUNDLE_BYTES:
+                raise RunBundleError("RUN_BUNDLE_INVALID", "bundle exceeds uncompressed size limit")
+
 
 
 def _load_zip_bundle(path: Path) -> BundleSource:
+    if path.stat().st_size > _MAX_BUNDLE_BYTES:
+        raise RunBundleError("RUN_BUNDLE_INVALID", "bundle exceeds archive size limit")
     with ZipFile(path) as archive:
-        names = [info.filename for info in archive.infolist() if not info.is_dir()]
+        entries = archive.infolist()
+        if len(entries) > _MAX_BUNDLE_MEMBERS:
+            raise RunBundleError("RUN_BUNDLE_INVALID", "bundle exceeds member limit")
+        if sum(info.file_size for info in entries) > _MAX_BUNDLE_BYTES:
+            raise RunBundleError("RUN_BUNDLE_INVALID", "bundle exceeds uncompressed size limit")
+        names = [info.filename for info in entries if not info.is_dir()]
         _validate_zip_member_names(names)
         if "bundle.json" not in names:
             raise RunBundleError("RUN_BUNDLE_MISSING_ENTRY", "bundle.json is required")
+        if archive.getinfo("bundle.json").file_size > _MAX_MANIFEST_BYTES:
+            raise RunBundleError("RUN_BUNDLE_INVALID", "bundle.json exceeds size limit")
         try:
             bundle_data = parse_ijson(archive.read("bundle.json").decode("utf-8"))
-        except json.JSONDecodeError as exc:
+        except (ValueError, RecursionError) as exc:
             raise RunBundleError("RUN_BUNDLE_INVALID", f"bundle.json parse failed: {exc}") from exc
         bundle = validate_run_bundle_structure(bundle_data)
         expected = {"bundle.json"} | declared_entry_paths(bundle)
@@ -113,10 +139,14 @@ def _load_zip_bundle(path: Path) -> BundleSource:
 
         temp = tempfile.TemporaryDirectory(prefix="klein-bundle-")
         root = Path(temp.name)
-        for name in sorted(expected):
-            target = root / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(archive.read(name))
+        try:
+            for name in sorted(expected):
+                target = root / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(archive.read(name))
+        except BaseException:
+            temp.cleanup()
+            raise
         return BundleSource(root=root, bundle=bundle, bundle_format="zip", cleanup=temp)
 
 
