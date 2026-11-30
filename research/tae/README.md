@@ -1,5 +1,7 @@
 # TAE-000 — The Last Equation
 
+> **Historical research record:** [TAE-008F-RECOVERY.md](TAE-008F-RECOVERY.md) and [LEDGER.md](LEDGER.md) supersede any conflicting theorem scope, certificate status, numerical claims or novelty language here. Original drafts are retained in Git.
+
 Status: **research baseline; not a replacement protocol or a new theorem of physics**.
 Date: 2026-11-29. Baseline public KCP commit: 27250f902d526850a5ee09b711926698031c9b63.
 
