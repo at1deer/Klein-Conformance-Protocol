@@ -1,7 +1,9 @@
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
-use klein_verifier_rs::bundle::{verify_bundle, verify_bundle_result};
+use klein_verifier_rs::bundle::{
+    verification_summary, verify_bundle_result_with_options, VerifyOptions,
+};
 use klein_verifier_rs::fixtures::verify_fixtures;
 
 #[derive(Parser)]
@@ -23,6 +25,12 @@ enum Command {
         bundle: PathBuf,
         #[arg(long)]
         json: bool,
+        #[arg(long)]
+        trust_policy: Option<PathBuf>,
+        #[arg(long)]
+        require_signed_registry: bool,
+        #[arg(long)]
+        require_backend_capabilities: bool,
     },
 }
 
@@ -55,15 +63,26 @@ fn main() -> anyhow::Result<()> {
                 anyhow::bail!("fixture verification failed");
             }
         }
-        Command::VerifyBundle { bundle, json } => {
+        Command::VerifyBundle {
+            bundle,
+            json,
+            trust_policy,
+            require_signed_registry,
+            require_backend_capabilities,
+        } => {
+            let options = VerifyOptions {
+                trust_policy: trust_policy.as_deref(),
+                require_signed_registry,
+                require_backend_capabilities,
+            };
+            let result = verify_bundle_result_with_options(&bundle, &options);
             if json {
-                let result = verify_bundle_result(&bundle);
                 println!("{}", serde_json::to_string_pretty(&result)?);
                 if !result.ok() {
                     anyhow::bail!("bundle verification failed");
                 }
             } else {
-                let result = verify_bundle(&bundle)?;
+                let result = verification_summary(result)?;
                 println!(
                     "Klein Rust bundle verifier: pass trusted_key_ids={}",
                     result.trusted_key_ids.join(",")

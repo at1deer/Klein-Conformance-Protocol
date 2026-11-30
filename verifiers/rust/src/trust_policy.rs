@@ -67,6 +67,31 @@ pub fn authorize_with_registry_key(
     Ok(vec![key_id])
 }
 
+pub(crate) fn has_direct_key_policy(policy: &Value, manifest: &Value) -> bool {
+    let Some(signature) = manifest
+        .get("signatures")
+        .and_then(Value::as_array)
+        .and_then(|signatures| signatures.first())
+    else {
+        return false;
+    };
+    let key_id = string_field(signature, "key_id");
+    let public_key = string_field(signature, "public_key");
+    !key_id.is_empty()
+        && !public_key.is_empty()
+        && policy
+            .get("trusted_keys")
+            .and_then(Value::as_array)
+            .is_some_and(|keys| {
+                keys.iter().any(|key| {
+                    key.get("status").and_then(Value::as_str) == Some("trusted")
+                        && key.get("key_id").and_then(Value::as_str) == Some(key_id.as_str())
+                        && key.get("public_key").and_then(Value::as_str)
+                            == Some(public_key.as_str())
+                })
+            })
+}
+
 fn policy_key_matches(
     entry: &Value,
     key_id: &str,

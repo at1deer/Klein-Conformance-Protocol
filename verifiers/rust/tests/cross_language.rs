@@ -1,7 +1,9 @@
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use klein_verifier_rs::bundle::{verify_bundle, verify_bundle_result};
+use klein_verifier_rs::bundle::{
+    verify_bundle, verify_bundle_result, verify_bundle_result_with_options, VerifyOptions,
+};
 use klein_verifier_rs::fixtures::verify_fixtures;
 use zip::write::SimpleFileOptions;
 
@@ -149,4 +151,87 @@ fn temp_path(label: &str, extension: &str) -> std::path::PathBuf {
         "klein-rust-verifier-{label}-{}-{nanos}.{extension}",
         std::process::id()
     ))
+}
+
+#[test]
+fn missing_required_backend_capabilities_fail_closed() {
+    let valid = Path::new("../../tests/fixtures/run_bundle/valid_signed_run.kcprun");
+    let options = VerifyOptions {
+        require_backend_capabilities: true,
+        ..VerifyOptions::default()
+    };
+    let missing = verify_bundle_result_with_options(valid, &options);
+    assert!(!missing.ok());
+    assert_eq!(
+        missing.bindings["backend_capability_error_code"],
+        "BACKEND_CAPABILITY_REQUIRED"
+    );
+    let present =
+        Path::new("../../tests/fixtures/run_bundle/valid_signed_run_with_capabilities.kcprun");
+    assert!(verify_bundle_result_with_options(present, &options).ok());
+}
+
+#[test]
+fn missing_and_unsigned_required_registry_fail_closed() {
+    let options = VerifyOptions {
+        require_signed_registry: true,
+        ..VerifyOptions::default()
+    };
+    for name in ["valid_signed_run", "valid_signed_run_with_registry"] {
+        let path = format!("../../tests/fixtures/run_bundle/{name}.kcprun");
+        let result = verify_bundle_result_with_options(Path::new(&path), &options);
+        assert!(!result.ok());
+        assert!(result
+            .errors
+            .iter()
+            .any(|item| item.error_code == "BACKEND_REGISTRY_PROVENANCE_REQUIRED"));
+    }
+    let signed =
+        Path::new("../../tests/fixtures/run_bundle/valid_signed_run_with_signed_registry.kcprun");
+    assert!(verify_bundle_result_with_options(signed, &options).ok());
+}
+
+#[test]
+fn external_policy_is_distinguished_and_enforced() {
+    let bundle = Path::new("../../tests/fixtures/run_bundle/valid_signed_run.kcprun");
+    assert_eq!(
+        verify_bundle_result(bundle).bindings["trust_policy_source"],
+        "bundled"
+    );
+    let external =
+        Path::new("../../tests/fixtures/run_bundle/valid_signed_run_dir/trust/trust_policy.json");
+    let valid = verify_bundle_result_with_options(
+        bundle,
+        &VerifyOptions {
+            trust_policy: Some(external),
+            ..VerifyOptions::default()
+        },
+    );
+    assert!(valid.ok());
+    assert_eq!(valid.bindings["trust_policy_source"], "externally_supplied");
+    let path = temp_path("external-policy-no-key", "json");
+    std::fs::write(&path, r#"{"policy_version":"klein.trust_policy.v1","policy_id":"local-test","trusted_keys":[],"revoked_keys":[]}"#).unwrap();
+    let rejected = verify_bundle_result_with_options(
+        bundle,
+        &VerifyOptions {
+            trust_policy: Some(&path),
+            ..VerifyOptions::default()
+        },
+    );
+    std::fs::remove_file(&path).unwrap();
+    assert!(!rejected.ok());
+    assert_eq!(
+        rejected.bindings["trust_policy_source"],
+        "externally_supplied"
+    );
+}
+
+#[test]
+fn over_limit_archive_fails_before_parsing() {
+    let path = temp_path("oversize-policy-boundary", "kcprun");
+    let file = std::fs::File::create(&path).unwrap();
+    file.set_len(64 * 1024 * 1024 + 1).unwrap();
+    drop(file);
+    assert_error(&path, "RUN_BUNDLE_LIMIT_EXCEEDED", "bundle_schema");
+    std::fs::remove_file(&path).unwrap();
 }

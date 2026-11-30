@@ -30,11 +30,16 @@ pub fn verify_capability_declaration(
     validate_declared_levels(payload)?;
     verify_signature(declaration)?;
     let mut trust_status = "not_evaluated".to_string();
-    if let (Some(registry), Some(policy)) = (registry, policy) {
+    if let Some(policy) = policy {
         let pseudo_manifest = capability_manifest(declaration)?;
-        let identity =
-            resolve_manifest_identity_with_policy(registry, &pseudo_manifest, Some(policy))?;
-        authorize_with_registry_key(policy, &pseudo_manifest, Some(&identity.public_key))?;
+        if let Some(registry) = registry {
+            let identity =
+                resolve_manifest_identity_with_policy(registry, &pseudo_manifest, Some(policy))?;
+            authorize_with_registry_key(policy, &pseudo_manifest, Some(&identity.public_key))?;
+        } else {
+            authorize_with_registry_key(policy, &pseudo_manifest, None)
+                .map_err(|_| err("BACKEND_CAPABILITY_UNTRUSTED"))?;
+        }
         trust_status = "trusted".to_string();
     }
     let mut scope_status = "not_evaluated".to_string();
