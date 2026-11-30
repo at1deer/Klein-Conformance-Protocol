@@ -50,7 +50,7 @@ def _assign(problem: WithdrawalProblem, ready: Placement, meter: _Meter) -> (
     tuple[dict[str, str], dict[str, str] | None] | None
 ):
     groups: dict[str, list[tuple[int, int]]] = defaultdict(list)
-    for start, state in zip(problem.initial, ready):
+    for start, state in zip(problem.initial, ready, strict=True):
         groups[problem.controller_observation(state)].append((start, state))
     examiner = problem.examiner
     recovery_commands = tuple(sorted(examiner.actions)) if examiner is not None else ()
