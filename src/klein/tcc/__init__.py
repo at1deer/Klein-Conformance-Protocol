@@ -1,13 +1,18 @@
-"""Klein Scoped Transition Contract Calculus (TCC) — Research-Branch Package (TAE-007)."""
+"""Klein Scoped Transition Contract Calculus (TCC) — Hardened Research Package (TAE-008E)."""
 from klein.tcc.checker import (
     VerificationResult,
     verify_accounting,
+    verify_accounting_against_replay,
     verify_mic_certificate,
+    verify_pareto_optimality_certificate,
     verify_pdsw_certificate,
+    verify_policy_language_certificate,
     verify_tcc_certificate,
 )
 from klein.tcc.engine import (
     build_action_distribution_accounting,
+    build_complete_policy_language_certificate,
+    build_pareto_frontier_certificate,
     check_reserve_viability,
     compute_open_loop_covering_number,
     extract_certified_mic,
@@ -22,6 +27,8 @@ from klein.tcc.model import (
     ScopedChangingField,
     TCCCertificate,
     TCCMICCertificate,
+    TCCParetoFrontierCertificate,
+    TCCPolicyLanguageCertificate,
     canonical_sha256,
 )
 
@@ -32,8 +39,12 @@ __all__ = [
     "ScopedChangingField",
     "TCCCertificate",
     "TCCMICCertificate",
+    "TCCParetoFrontierCertificate",
+    "TCCPolicyLanguageCertificate",
     "VerificationResult",
     "build_action_distribution_accounting",
+    "build_complete_policy_language_certificate",
+    "build_pareto_frontier_certificate",
     "canonical_sha256",
     "check_reserve_viability",
     "compute_open_loop_covering_number",
@@ -42,7 +53,10 @@ __all__ = [
     "solve_congruence_pds",
     "solve_scoped_field",
     "verify_accounting",
+    "verify_accounting_against_replay",
     "verify_mic_certificate",
+    "verify_pareto_optimality_certificate",
     "verify_pdsw_certificate",
+    "verify_policy_language_certificate",
     "verify_tcc_certificate",
 ]

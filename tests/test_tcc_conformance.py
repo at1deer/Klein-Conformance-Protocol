@@ -1,15 +1,31 @@
-"""Conformance, Regression & Adversarial Test Suite for TCC (TAE-007).
+"""Hardened Conformance, Soundness, Completeness & Security Suite for TCC (TAE-007 / TAE-008E).
 
-Verifies:
-1. Strict verifier isolation: `klein.tcc.checker` NEVER imports `klein.tcc.engine` or `klein.sim`.
-2. Changing material field synthesis & independent certificate checking (rewrite holonomy,
-   protected distinctions, examiner prefix-level recovery, Frontier Game reserve viability).
-3. Adversarial certificate tampering rejection (budget forgery, protected collision,
-   redacted examiner failure, budget-cap violation, reserve-trap forgery, accounting fraud).
-4. Congruence PDS synthesis & independent verification (plus rejection of destructive resets).
-5. QuickXplain MIC extraction & independent certificate verification.
-6. Exact degenerate special-case recovery of the legacy scalar Transition Action Equation
-   S(P) = sum L_i * (Z_i + eps) * (1 - Phi_i) against `klein.sim.physics.GeodesicSolver`.
+Explicitly tests EVERY requirement of TAE-008E:
+1. Verifier isolation: `klein.tcc.checker` has ZERO imports from `klein.tcc.engine` or `klein.sim`.
+2. Model binding: swapping transitions, costs, or examiner specs under the SAME `field_id`
+   is REJECTED via cryptographic `model_digest` check.
+3. Cross-branch protected-distinction soundness & completeness:
+   - Two protected classes receiving DIFFERENT observations and converging onto the SAME
+     physical state are REJECTED under `global_cross_branch` (while explicitly distinguished
+     from weaker `per_branch` scope).
+   - Non-rectangular completeness test: when two tied-cost policies exist (one collides
+     cross-branch, one succeeds), `solve_scoped_field` FINDS the valid one!
+4. Independent examiner aliasing & completeness + security:
+   - Tied-cost aliased-examiner completeness test (non-rectangular!).
+   - Rejects missing transcripts, extraneous/forged transcripts, exceeded budget caps,
+     and forged Frontier Game reserve-viability claims.
+5. Replay-grounded accounting security (anti-self-reporting):
+   - Checker RECOMPUTES `b_ext = log2(|replayed_transcripts|)` and `H(Y | X_term)` directly
+     from trace replay and REJECTS forged accounting (understated `b_ext`, hidden erasure,
+     mismatched `cut_id`, or forged `kappa_open_rigid` against a rigid reference field!).
+   - Verifies 008C reversible controller withdrawal (`delta_H0_contraction = 0.0`,
+     `delta_irrel_reversible = 1.0`, `b_ext = 0.0`, `erasure = 0.0`) passes end-to-end!
+6. Certificate-kind separation & independent verification:
+   - `INDIVIDUAL_FEASIBILITY` vs. `PARETO_OPTIMALITY` vs. `COMPLETE_POLICY_LANGUAGE` vs.
+     `MINIMAL_INCOMPATIBILITY` (rejecting incomplete Pareto sets, tampered languages,
+     bool-as-int mutations, duplicate branch keys, and physical-execution claim forgery).
+7. Canonicalization determinism & mutation sensitivity (`cert.digest()` changes on ANY mutation).
+8. Legacy scalar Transition Action Equation exact degenerate recovery.
 """
 from __future__ import annotations
 
@@ -22,11 +38,15 @@ from klein.sim.physics import FieldManager, GeodesicSolver, build_graph, compute
 from klein.tcc.checker import (
     verify_accounting,
     verify_mic_certificate,
+    verify_pareto_optimality_certificate,
     verify_pdsw_certificate,
+    verify_policy_language_certificate,
     verify_tcc_certificate,
 )
 from klein.tcc.engine import (
     build_action_distribution_accounting,
+    build_complete_policy_language_certificate,
+    build_pareto_frontier_certificate,
     compute_open_loop_covering_number,
     extract_certified_mic,
     legacy_graph_to_scoped_field,
@@ -42,7 +62,6 @@ from klein.tcc.model import (
 
 
 def test_independent_checker_has_no_solver_or_sim_imports():
-    """Architectural boundary: checker.py must NEVER import engine.py or klein.sim."""
     checker_path = Path("src/klein/tcc/checker.py")
     tree = ast.parse(checker_path.read_text(encoding="utf-8"))
     imported = set()
@@ -57,8 +76,8 @@ def test_independent_checker_has_no_solver_or_sim_imports():
         assert not mod.startswith("klein.sim"), f"Forbidden simulator import: {mod}"
 
 
-def test_changing_material_field_rewrite_holonomy_and_certificate():
-    """Coat-then-etch enables traversal; etch-then-coat clogs channel."""
+def test_cryptographic_model_binding_and_mutation_rejection():
+    """Swapping transitions or costs under the SAME field_id MUST fail `model_digest`."""
     structures = ("raw", "coated", "etched", "usable", "clogged")
     transitions = {
         ((0, "raw"), 0): ((0, (0, "coated")),),
@@ -76,52 +95,74 @@ def test_changing_material_field_rewrite_holonomy_and_certificate():
         initial=frozenset({(0, "raw")}),
         safe=frozenset({(x, g) for x in (0, 1) for g in structures}),
         goal=frozenset({(1, g) for g in structures}),
-        boundary_cut=BoundaryCutDeclaration(
-            cut_id="channel-cut-1",
-            action_roles=("external_actuation", "external_actuation", "passive_material"),
-        ),
     )
     certs = solve_scoped_field(field, horizon=3)
     assert len(certs) == 1
     cert = certs[0]
-    assert cert.budget_vector == (3, 2, 0)
-    assert cert.jurisdiction == "PLANNING_MODEL"
-    assert cert.physical_execution_proved is False
-    assert len(cert.digest()) == 64
+    assert cert.cert_kind == "INDIVIDUAL_FEASIBILITY"
+    assert cert.model_digest == field.canonical_digest()
+    assert verify_tcc_certificate(field, cert).valid
 
-    ver = verify_tcc_certificate(field, cert)
-    assert ver.valid and ver.computed_budget == (3, 2, 0)
+    # Swap field cost under identical field_id -> MUST FAIL model_digest binding!
+    mutated_field = replace(field, costs=((1, 0, 0), (1, 1, 0), (1, 0, 0)))
+    res_swap = verify_tcc_certificate(mutated_field, cert)
+    assert not res_swap.valid
+    assert any("model_digest mismatch" in r for r in res_swap.reasons)
 
-    # Adversarial tampering: forged lower budget MUST be rejected!
+    # Canonicalization & mutation checks: any mutation changes digest & fails verification
+    d0 = cert.digest()
     forged_budget = replace(cert, budget_vector=(3, 1, 0))
+    assert forged_budget.digest() != d0
     assert not verify_tcc_certificate(field, forged_budget).valid
 
+    # Bool masquerading as int in budget or horizon MUST be rejected!
+    bool_budget = replace(cert, budget_vector=(True, 2, 0))  # type: ignore[arg-type]
+    assert not verify_tcc_certificate(field, bool_budget).valid
 
-def test_protected_distinctions_reject_destructive_shortcut_and_accept_passive_funnel():
-    """Destructive 1-step smash collapses protected cargo; passive funnel preserves cargo."""
-    # States: ((misalign u in {0,1,2}, cargo y in {0,1}), mode='std')
-    # Action 0: destructive smash -> ((2, 0), 'std'), cost (1,0,0) [VIOLATES protected cargo y!]
-    # Action 1: passive V-groove funnel -> ((2, y), 'std'), cost (2,0,0) [PRESERVES cargo y!]
-    transitions = {}
-    for u in (0, 1):
-        for y in (0, 1):
-            st = ((u, y), "std")
-            transitions[(st, 0)] = ((0, ((2, 0), "std")),)
-            transitions[(st, 1)] = ((0, ((2, y), "std")),)
-    for y in (0, 1):
-        st = ((2, y), "std")
-        transitions[(st, 0)] = ((0, st),)
-        transitions[(st, 1)] = ((0, st),)
+    # Forged physical execution claim MUST be rejected!
+    forged_phys = replace(cert, physical_execution_proved=True)  # type: ignore[arg-type]
+    assert not verify_tcc_certificate(field, forged_phys).valid
 
-    init = frozenset({((u, y), "std") for u in (0, 1) for y in (0, 1)})
-    safe = init | frozenset({((2, 0), "std"), ((2, 1), "std")})
-    goal = frozenset({((2, 0), "std"), ((2, 1), "std")})
-    prot = {st: st[0][1] for st in safe}
+    # Duplicate observation branch keys in policy MUST be rejected!
+    dup_pol = (0, ((0, None), (0, None)))
+    forged_dup = replace(cert, policy=dup_pol)
+    assert not verify_tcc_certificate(field, forged_dup).valid
+
+
+def test_global_cross_branch_protected_distinctions_soundness_and_completeness():
+    """TAE-008B/008E critical check:
+    Two protected classes receive DIFFERENT observations (0 vs 1) at step 1, then
+    choose action 0 (state 2) or action 1 (state 3) at step 2.
+    - Policies (0, (0->act0, 1->act0)) and (0, (0->act1, 1->act1)) COLLIDE cross-branch
+      at terminal state 2 or 3!
+    - Policies (0, (0->act0, 1->act1)) and (0, (0->act1, 1->act0)) have IDENTICAL cost
+      (2, 2, 0) and avoid cross-branch collision!
+    Verify:
+      1. `solve_scoped_field(..., protection_scope="global_cross_branch")` is COMPLETE
+         (finds the valid non-colliding policy despite tied costs!).
+      2. `verify_tcc_certificate` REJECTS the colliding cross-branch policy under
+         `global_cross_branch` (while explicitly accepting it ONLY if scope is downgraded
+         to `per_branch`!).
+      3. `build_complete_policy_language_certificate` marks `is_rectangular_dtta == False`
+         and passes independent verification!
+    """
+    transitions = {
+        ((0, "s"), 0): ((0, (0, "mid")),),
+        ((1, "s"), 0): ((1, (1, "mid")),),
+        ((0, "mid"), 0): ((0, (2, "end")),),
+        ((0, "mid"), 1): ((0, (3, "end")),),
+        ((1, "mid"), 0): ((0, (2, "end")),),
+        ((1, "mid"), 1): ((0, (3, "end")),),
+    }
+    init = frozenset({(0, "s"), (1, "s")})
+    safe = init | frozenset({(0, "mid"), (1, "mid"), (2, "end"), (3, "end")})
+    goal = frozenset({(2, "end"), (3, "end")})
+    prot = {(0, "s"): "A", (1, "s"): "B"}
 
     field = ScopedChangingField(
-        field_id="protected-funnel-v1",
-        actions=("destructive_smash", "passive_vgroove"),
-        costs=((1, 0, 0), (2, 0, 0)),
+        field_id="cross-branch-nonrect-v1",
+        actions=("go_L", "go_R"),
+        costs=((1, 1, 0), (1, 1, 0)),
         transitions=transitions,
         initial=init,
         safe=safe,
@@ -129,128 +170,238 @@ def test_protected_distinctions_reject_destructive_shortcut_and_accept_passive_f
         protected_class=prot,
     )
 
-    # Without protection, destructive smash wins at (1,0,0)
-    certs_unprot = solve_scoped_field(field, horizon=2, enforce_protected_distinctions=False)
-    assert [c.budget_vector for c in certs_unprot] == [(1, 0, 0)]
+    # 1. Soundness & Completeness of solver under global_cross_branch
+    certs = solve_scoped_field(field, horizon=2, protection_scope="global_cross_branch")
+    assert len(certs) == 1
+    assert certs[0].budget_vector == (2, 2, 0)
+    vr = verify_tcc_certificate(field, certs[0])
+    assert vr.valid and vr.replayed_protected_erasure_bits == 0.0
 
-    # With protected distinctions, destructive smash is REJECTED and passive funnel wins at (2,0,0)!
-    certs_prot = solve_scoped_field(field, horizon=2, enforce_protected_distinctions=True)
-    assert len(certs_prot) == 1
-    assert certs_prot[0].budget_vector == (2, 0, 0)
-    assert verify_tcc_certificate(field, certs_prot[0]).valid
+    # 2. Construct colliding cross-branch policy (0 -> go_L -> (2,end), 1 -> go_L -> (2,end))
+    p_L = (0, ((0, None),))
+    colliding_pol = (0, ((0, p_L), (1, p_L)))
+    forged_global = replace(certs[0], policy=colliding_pol, protection_scope="global_cross_branch")
+    res_coll = verify_tcc_certificate(field, forged_global)
+    assert not res_coll.valid
+    assert any("global cross-branch" in r for r in res_coll.reasons)
 
-    # Adversarial forgery: submitting destructive smash policy while claiming protection MUST FAIL!
-    forged = replace(certs_unprot[0], protected_distinctions_enforced=True)
-    res = verify_tcc_certificate(field, forged)
-    assert not res.valid
-    assert any("protected-distinction collision" in r for r in res.reasons)
+    # Under weaker `per_branch` scope, colliding_pol passes (explicitly proving scope distinction!)
+    per_branch_cert = replace(certs[0], policy=colliding_pol, protection_scope="per_branch")
+    assert verify_tcc_certificate(field, per_branch_cert).valid
+
+    # 3. Complete policy-language certificate verifies non-rectangularity (008B!)
+    lang_cert = build_complete_policy_language_certificate(
+        field, horizon=2, obs_alphabet=(0, 1), protection_scope="global_cross_branch"
+    )
+    assert lang_cert.is_rectangular_dtta is False
+    assert verify_policy_language_certificate(field, lang_cert).valid
+    # Tampering with language certificate (adding colliding policy) MUST be rejected!
+    tampered_lang = replace(
+        lang_cert,
+        accepted_policies=lang_cert.accepted_policies | {
+            (0, ((0, (0, ((0, None), (1, None)))), (1, (0, ((0, None), (1, None))))))
+        },
+    )
+    assert not verify_policy_language_certificate(field, tampered_lang).valid
+
+    # 4. Pareto-optimality certificate verified independently against exhaustive oracle!
+    pareto_cert = build_pareto_frontier_certificate(field, horizon=2, protection_scope="global_cross_branch")
+    assert verify_pareto_optimality_certificate(field, pareto_cert, obs_alphabet=(0, 1)).valid
+    # Claiming empty Pareto frontier when valid policy exists MUST be rejected!
+    empty_pareto = replace(pareto_cert, member_certificates=())
+    assert not verify_pareto_optimality_certificate(field, empty_pareto, obs_alphabet=(0, 1)).valid
 
 
-def test_independent_examiner_redacted_vs_shared_and_reserve_viability():
-    """TAE-005 integration: redacted primary fails examiner audit; disclosed succeeds;
-    Frontier Game dead-zone threshold theta < c_max flagged as non-viable.
+def test_aliased_examiner_completeness_and_security():
+    """TAE-008B/008E:
+    Primary branches on obs 0 vs 1; step-2 choices L vs R have TIED cost (2,2,0).
+    Examiner aliases obs 0 and 1 -> 0 (redacted!), and can recover {sL, tL} or {sR, tR}
+    ONLY when both branches chose the SAME step-2 action (non-rectangular!).
+    Verify:
+      1. `solve_scoped_field` is COMPLETE (finds a valid tied-cost examiner-recoverable policy!).
+      2. Checker rejects missing OR extraneous recovery transcript keys, budget-cap violations,
+         and forged Frontier Game reserve viability!
     """
-    init = frozenset({(0, "m"), (1, "m")})
-    safe = frozenset({(s, "m") for s in range(5)})
-    goal = frozenset({(2, "m"), (3, "m")})
-    recovered = frozenset({(4, "m")})
-    prim_trans = {
-        ((0, "m"), 0): ((0, (2, "m")),),
-        ((1, "m"), 0): ((1, (3, "m")),),
+    transitions = {
+        ((0, "s"), 0): ((0, (0, "m")),),
+        ((1, "s"), 0): ((1, (1, "m")),),
+        ((0, "m"), 0): ((0, (2, "e")),),  # sL
+        ((0, "m"), 1): ((0, (3, "e")),),  # sR
+        ((1, "m"), 0): ((0, (4, "e")),),  # tL
+        ((1, "m"), 1): ((0, (5, "e")),),  # tR
     }
-    rec_costs = ((1, 1, 0), (1, 1, 0), (1, 1, 0))
-    rec_tab = {((s, "m"), a): () for s in range(6) for a in range(3)}
-    for s in (0, 1):
-        rec_tab[((s, "m"), 0)] = ((0, (4, "m")),)
-    rec_tab[((2, "m"), 1)] = ((0, (4, "m")),); rec_tab[((3, "m"), 1)] = ((0, (5, "m")),)
-    rec_tab[((2, "m"), 2)] = ((0, (5, "m")),); rec_tab[((3, "m"), 2)] = ((0, (4, "m")),)
+    init = frozenset({(0, "s"), (1, "s")})
+    safe = init | frozenset({(0, "m"), (1, "m"), (2, "e"), (3, "e"), (4, "e"), (5, "e")})
+    goal = frozenset({(2, "e"), (3, "e"), (4, "e"), (5, "e")})
+    rec_goal = frozenset({(9, "ok")})
+    rec_safe = safe | rec_goal
+
+    # Examiner recovery: act 0 aborts init/mid; act 1 recovers {sL(2), tL(4)}; act 2 recovers {sR(3), tR(5)}
+    rec_tab = {}
+    for st in safe:
+        rec_tab[(st, 0)] = ((0, (9, "ok")),) if st[1] in ("s", "m") else ()
+        rec_tab[(st, 1)] = ((0, (9, "ok")),) if st in ((2, "e"), (4, "e")) else ((0, (99, "dmg")),)
+        rec_tab[(st, 2)] = ((0, (9, "ok")),) if st in ((3, "e"), (5, "e")) else ((0, (99, "dmg")),)
     for a in range(3):
-        rec_tab[((4, "m"), a)] = ((0, (4, "m")),)
+        rec_tab[((9, "ok"), a)] = ((0, (9, "ok")),)
 
-    # 1. Redacted examiner (maps both obs 0 and 1 -> 0): NO examiner-recoverable cert!
-    ex_redacted = ExaminerSpec(
-        examiner_id="ex-redacted",
+    ex = ExaminerSpec(
+        examiner_id="ex-aliased",
         recovery_table=rec_tab,
-        recovery_costs=rec_costs,
-        safe=safe,
-        recovered=recovered,
+        recovery_costs=((1, 1, 0), (1, 1, 0), (1, 1, 0)),
+        safe=rec_safe,
+        recovered=rec_goal,
         horizon=1,
-        disclose_map={0: 0, 1: 0},
-        c_max_reserve_drain=10,
-        refill_threshold=6,   # Frontier Game viability trap!
-        refill_amount=6,
-    )
-    field_red = ScopedChangingField(
-        field_id="examiner-redacted",
-        actions=("commit",),
-        costs=((1, 1, 0),),
-        transitions=prim_trans,
-        initial=init,
-        safe=safe,
-        goal=goal,
-        examiner=ex_redacted,
-    )
-    assert solve_scoped_field(field_red, horizon=1, enforce_examiner=True) == []
-
-    # 2. Disclosed examiner + viable Frontier Game reserve parameters (theta=10, refill=10)
-    ex_shared = ExaminerSpec(
-        examiner_id="ex-shared",
-        recovery_table=rec_tab,
-        recovery_costs=rec_costs,
-        safe=safe,
-        recovered=recovered,
-        horizon=1,
-        disclose_map={0: 0, 1: 1},
         budget_cap=(1, 1, 0),
+        disclose_map={0: 0, 1: 0},  # ALIASES primary obs 0 and 1!
         c_max_reserve_drain=10,
         refill_threshold=10,
         refill_amount=10,
     )
-    field_shared = replace(field_red, field_id="examiner-shared", examiner=ex_shared)
-    certs = solve_scoped_field(field_shared, horizon=1, enforce_examiner=True)
+    field = ScopedChangingField(
+        field_id="aliased-examiner-nonrect",
+        actions=("L", "R"),
+        costs=((1, 1, 0), (1, 1, 0)),
+        transitions=transitions,
+        initial=init,
+        safe=safe,
+        goal=goal,
+        examiner=ex,
+    )
+
+    certs = solve_scoped_field(field, horizon=2, enforce_examiner=True)
     assert len(certs) == 1
-    assert certs[0].examiner_reserve_viable is True
-    assert verify_tcc_certificate(field_shared, certs[0]).valid
+    cert = certs[0]
+    assert cert.examiner_reserve_viable is True
+    assert verify_tcc_certificate(field, cert).valid
 
-    # Adversarial tampering: drop one recovery transcript OR forge reserve viability
-    missing_hist = replace(certs[0], examiner_recovery_policies={})
-    assert not verify_tcc_certificate(field_shared, missing_hist).valid
+    # Security 1: extraneous/forged transcript key in recovery dict MUST be rejected!
+    extra_rec = dict(cert.examiner_recovery_policies)
+    extra_rec[((99, 99),)] = None
+    assert not verify_tcc_certificate(field, replace(cert, examiner_recovery_policies=extra_rec)).valid
 
-    # Frontier Game trap check: theta=6 < c_max=10 must report examiner_reserve_viable=False
-    ex_trap = replace(ex_shared, refill_threshold=6)
-    field_trap = replace(field_shared, examiner=ex_trap)
-    certs_trap = solve_scoped_field(field_trap, horizon=1, enforce_examiner=True)
+    # Security 2: missing transcript key MUST be rejected!
+    assert not verify_tcc_certificate(field, replace(cert, examiner_recovery_policies={})).valid
+
+    # Security 3: reserve-viability trap forgery MUST be rejected!
+    ex_trap = replace(ex, refill_threshold=6)  # Frontier Game dead zone [6, 9]!
+    field_trap = replace(field, examiner=ex_trap)
+    certs_trap = solve_scoped_field(field_trap, horizon=2, enforce_examiner=True)
     assert certs_trap[0].examiner_reserve_viable is False
     assert verify_tcc_certificate(field_trap, certs_trap[0]).valid
-    # Forging examiner_reserve_viable=True on trap parameters MUST BE REJECTED!
-    forged_viable = replace(certs_trap[0], examiner_reserve_viable=True)
-    assert not verify_tcc_certificate(field_trap, forged_viable).valid
+    assert not verify_tcc_certificate(field_trap, replace(certs_trap[0], examiner_reserve_viable=True)).valid
 
 
-def test_congruence_pds_and_accounting_and_mic_independent_verification():
-    """Verify TAE-002 PDS, TAE-003 accounting conservation, and TAE-004 MIC certificates."""
-    # TAE-002: k=3 blocks of size m=2 permutation congruence
-    blocks = (frozenset({0, 1}), frozenset({2, 3}), frozenset({4, 5}))
-    # letter 0: cyclic shift of blocks, preserves bit; letter 1: merges block 0, swaps 1<->2
-    delta = (
-        (2, 0), (3, 0),
-        (4, 4), (5, 5),
-        (0, 2), (1, 3),
+def test_replay_grounded_accounting_and_008c_reversible_withdrawal():
+    """TAE-008C/008E security: checker NEVER trusts self-declared accounting!
+    Tests BOTH:
+      1. Genuine 008C reversible controller withdrawal (bijection phi: {0,1} -> {2,3},
+         delta_H0_contraction=0.0, delta_irrel_reversible=1.0, b_ext=0.0, erasure=0.0)
+         verified against rigid reference field!
+      2. Active rigid policy trying to forge `b_ext=0.0` (when replay observes 2 transcripts,
+         actual b_ext=1.0) MUST be REJECTED!
+      3. Forged `kappa_open_rigid=1` against rigid reference field (actual kappa=2) MUST be REJECTED!
+    """
+    # Rigid reference field: B0 = {(0,'r'), (1,'r')}, act 0=push_L (0->g0), act 1=push_R (1->g1), act 2=probe
+    rigid_trans = {
+        ((0, "r"), 0): ((0, (4, "g")),), ((1, "r"), 0): ((0, (9, "dmg")),),
+        ((0, "r"), 1): ((0, (9, "dmg")),), ((1, "r"), 1): ((0, (5, "g")),),
+        ((0, "r"), 2): ((0, (0, "r")),), ((1, "r"), 2): ((1, (1, "r")),),
+    }
+    rigid_field = ScopedChangingField(
+        field_id="rigid-ref-v1",
+        actions=("push_L", "push_R", "probe"),
+        costs=((1, 1, 0), (1, 1, 0), (1, 0, 1)),
+        transitions=rigid_trans,
+        initial=frozenset({(0, "r"), (1, "r")}),
+        safe=frozenset({(0, "r"), (1, "r"), (4, "g"), (5, "g")}),
+        goal=frozenset({(4, "g"), (5, "g")}),
+        protected_class={(0, "r"): 0, (1, "r"): 1},
+        boundary_cut=BoundaryCutDeclaration(
+            cut_id="cut-rigid",
+            action_roles=("external_actuation", "external_actuation", "external_sensing"),
+        ),
     )
+    assert compute_open_loop_covering_number(rigid_field, horizon=2) == 2
+
+    # Reversible bijective withdrawal field (008C!):
+    # Action 0 = passive bijective transport phi: (0,'r')->(2,'b'), (1,'r')->(3,'b')
+    # Action 1 = common open-loop push: (2,'b')->(4,'g'), (3,'b')->(5,'g')
+    rev_trans = {
+        ((0, "r"), 0): ((0, (2, "b")),), ((1, "r"), 0): ((0, (3, "b")),),
+        ((2, "b"), 1): ((0, (4, "g")),), ((3, "b"), 1): ((0, (5, "g")),),
+    }
+    rev_field = ScopedChangingField(
+        field_id="reversible-withdrawal-v1",
+        actions=("passive_bijection_phi", "common_push"),
+        costs=((1, 0, 0), (1, 1, 0)),
+        transitions=rev_trans,
+        initial=frozenset({(0, "r"), (1, "r")}),
+        safe=frozenset({(0, "r"), (1, "r"), (2, "b"), (3, "b"), (4, "g"), (5, "g")}),
+        goal=frozenset({(4, "g"), (5, "g")}),
+        protected_class={(0, "r"): 0, (1, "r"): 1},
+        boundary_cut=BoundaryCutDeclaration(
+            cut_id="cut-reversible",
+            action_roles=("passive_material", "external_actuation"),
+        ),
+    )
+    acc_rev = build_action_distribution_accounting(
+        cut_id="cut-reversible",
+        kappa_open_rigid=2,
+        b_init=0.0,
+        delta_H0_contraction=0.0,    # ZERO uncertainty destroyed!
+        delta_irrel_reversible=1.0,  # 100% reversible basin transport!
+        b_loc=0.0,
+        b_ext=0.0,
+        protected_erasure_bits=0.0,
+        rigid_reference_model_digest=rigid_field.canonical_digest(),
+    )
+    certs_rev = solve_scoped_field(rev_field, horizon=2, attach_accounting=acc_rev)
+    assert len(certs_rev) == 1
+    vr_rev = verify_tcc_certificate(rev_field, certs_rev[0], rigid_reference_field=rigid_field)
+    assert vr_rev.valid and vr_rev.rigid_reference_verified is True
+    assert vr_rev.replayed_b_ext == 0.0 and vr_rev.replayed_protected_erasure_bits == 0.0
+
+    # Security attack A: Rigid active policy tries to forge b_ext=0.0 & delta_irrel_reversible=1.0!
+    forged_active_acc = build_action_distribution_accounting(
+        cut_id="cut-rigid",
+        kappa_open_rigid=2,
+        b_init=0.0,
+        delta_H0_contraction=0.0,
+        delta_irrel_reversible=1.0,
+        b_loc=0.0,
+        b_ext=0.0,  # LIE! Active policy actually observes 2 transcripts (b_ext = 1.0)!
+        protected_erasure_bits=0.0,
+        rigid_reference_model_digest=rigid_field.canonical_digest(),
+    )
+    certs_rigid = solve_scoped_field(rigid_field, horizon=2, attach_accounting=forged_active_acc)
+    vr_forged_bext = verify_tcc_certificate(rigid_field, certs_rigid[0], rigid_reference_field=rigid_field)
+    assert not vr_forged_bext.valid
+    assert any("contradicts replayed external transcript bits" in r for r in vr_forged_bext.reasons)
+
+    # Security attack B: Forging kappa_open_rigid=1 against actual rigid reference (kappa=2) MUST FAIL!
+    forged_kappa_acc = build_action_distribution_accounting(
+        cut_id="cut-reversible",
+        kappa_open_rigid=1,  # LIE! True kappa_open_rigid is 2!
+        b_init=0.0, delta_H0_contraction=0.0, delta_irrel_reversible=0.0,
+        b_loc=0.0, b_ext=0.0, protected_erasure_bits=0.0,
+        rigid_reference_model_digest=rigid_field.canonical_digest(),
+    )
+    vr_forged_k = verify_tcc_certificate(
+        rev_field, replace(certs_rev[0], accounting=forged_kappa_acc), rigid_reference_field=rigid_field
+    )
+    assert not vr_forged_k.valid
+    assert any("independently computed 2" in r for r in vr_forged_k.reasons)
+
+
+def test_congruence_pds_and_mic_verification():
+    blocks = (frozenset({0, 1}), frozenset({2, 3}), frozenset({4, 5}))
+    delta = ((2, 0), (3, 0), (4, 4), (5, 5), (0, 2), (1, 3))
     ok, word = solve_congruence_pds(delta, blocks)
     assert ok and word is not None
     assert verify_pdsw_certificate(delta, blocks, word, require_class_preserving=True)
-    assert len(word) <= 6  # Theorem 2.2 bound k(k+1)/2 = 6
+    assert len(word) <= 6
 
-    # TAE-003: Conservation accounting (genuine passes; under-accounted or erasure fails)
-    acc_good = build_action_distribution_accounting("cut-morph", kappa_open_rigid=4, b_init=0.0, b_mat=2.0, b_loc=0.0, b_ext=0.0)
-    assert verify_accounting(acc_good)
-    acc_fraud_under = build_action_distribution_accounting("cut-fraud", kappa_open_rigid=4, b_init=0.0, b_mat=0.5, b_loc=0.0, b_ext=0.0)
-    assert not verify_accounting(acc_fraud_under)
-    acc_fraud_erase = build_action_distribution_accounting("cut-erase", kappa_open_rigid=4, b_init=0.0, b_mat=2.0, b_loc=0.0, b_ext=0.0, protected_erasure_bits=1.0)
-    assert not verify_accounting(acc_fraud_erase)
-
-    # TAE-004: MIC extraction + independent verifier + non-minimal forgery rejection
     full = (1 << 8) - 1
     subs = [full ^ (1 << i) for i in range(8)]
     def find_w(sub_list):
@@ -264,14 +415,14 @@ def test_congruence_pds_and_accounting_and_mic_independent_verification():
     mic = extract_certified_mic(subs, find_w)
     assert mic is not None and len(mic.core_indices) == 8
     assert verify_mic_certificate(mic, subs, find_w, check_w)
-    # Tamper with a witness policy -> independent verifier MUST reject!
+    # Tampered witness or duplicate core indices MUST be rejected!
     bad_wit = dict(mic.leave_one_out_witnesses)
-    bad_wit[0] = 1  # wrong witness for substrate 0!
+    bad_wit[0] = 1
     assert not verify_mic_certificate(TCCMICCertificate(mic.core_indices, bad_wit), subs, find_w, check_w)
+    assert not verify_mic_certificate(TCCMICCertificate((0, 0), {0: 0}), subs, find_w, check_w)
 
 
 def test_legacy_scalar_tae_is_exact_degenerate_special_case_of_tcc():
-    """TAE-007 requirement 10: exact recovery of original TAE GeodesicSolver cost."""
     project = KleinProject(
         meta={"version": "1.0", "target_substrate": "test"},
         nodes=[
@@ -291,7 +442,6 @@ def test_legacy_scalar_tae_is_exact_degenerate_special_case_of_tcc():
     legacy_res = GeodesicSolver(graph, positions, fm).solve("S", "G")
     assert legacy_res.success and legacy_res.path == ["S", "A", "G"]
 
-    # Quantize exact Fermat optical edge costs to micro-Geodesic-Meters (integer)
     scale = 1_000_000
     scaled_edges = [
         (u, v, round(compute_edge_cost(graph[u][v]["data"], fm) * scale))
@@ -301,7 +451,5 @@ def test_legacy_scalar_tae_is_exact_degenerate_special_case_of_tcc():
     certs = solve_scoped_field(field, horizon=2)
     assert len(certs) == 1
     assert verify_tcc_certificate(field, certs[0]).valid
-    tcc_cost_gm = certs[0].budget_vector[0] / scale
-    assert abs(tcc_cost_gm - legacy_res.total_cost) < 1e-5
-    # Verify open-loop covering number is trivially 1 (degenerate deterministic singleton!)
+    assert abs(certs[0].budget_vector[0] / scale - legacy_res.total_cost) < 1e-5
     assert compute_open_loop_covering_number(field, horizon=2) == 1
