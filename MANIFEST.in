@@ -1,0 +1,11 @@
+include LICENSE README.md CHANGELOG.md RELEASE_NOTES.md
+graft docs
+graft examples
+graft research/tae
+graft schemas
+graft specs
+graft tests
+graft verifiers/rust/src
+graft verifiers/rust/tests
+include verifiers/README.md verifiers/rust/Cargo.toml verifiers/rust/Cargo.lock verifiers/rust/README.md
+global-exclude __pycache__ *.py[cod]

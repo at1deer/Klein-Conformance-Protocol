@@ -5,7 +5,8 @@ name: CI
 
 on:
   push:
-    branches: [ main, develop ]
+    branches: [ main, develop, 'release/tae-*' ]
+    tags: [ 'v1.0.0a*' ]
   pull_request:
     branches: [ main, develop ]
   workflow_dispatch:
@@ -84,6 +85,30 @@ jobs:
           name: test-results-${{ matrix.os }}-py${{ matrix.python-version }}
           path: results.json
 
+  numpy-matrix:
+    name: Linux Python ${{ matrix.python }} / NumPy ${{ matrix.numpy }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {python: '3.10', numpy: '1.24.*'}
+          - {python: '3.10', numpy: '1.25.*'}
+          - {python: '3.10', numpy: '1.26.*'}
+          - {python: '3.11', numpy: '1.24.*'}
+          - {python: '3.11', numpy: '1.25.*'}
+          - {python: '3.11', numpy: '1.26.*'}
+          - {python: '3.12', numpy: '1.26.*'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install compatible NumPy line and crypto dependencies
+        run: python -m pip install -e '.[dev,crypto]' 'numpy==${{ matrix.numpy }}'
+      - name: Run full Python conformance
+        run: python -m pytest -q --full-conformance
+
   # Conformance test suite
   conformance:
     name: Conformance Suite
@@ -147,8 +172,13 @@ jobs:
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Python verifier and test dependencies
+        run: python -m pip install -e '.[dev,crypto]'
       - name: Run Rust verifier tests
-        run: cargo test --manifest-path verifiers/rust/Cargo.toml
+        run: cargo test --locked --manifest-path verifiers/rust/Cargo.toml
 
       - name: Verify cross-language fixtures
         run: cargo run --manifest-path verifiers/rust/Cargo.toml -- verify-fixtures tests/fixtures/cross_language/fixtures.json
@@ -168,6 +198,8 @@ jobs:
       - name: Verify backend-capability run bundle
         run: cargo run --manifest-path verifiers/rust/Cargo.toml -- verify-bundle tests/fixtures/run_bundle/valid_signed_run_with_capabilities.kcprun
 
+      - name: Verify Python and Rust parity
+        run: python -m pytest -q tests/test_rust_verifier.py tests/test_rust_python_verifier_parity.py
       - name: Verify conformance level catalog
         run: klein-conformance-levels validate-catalog
 
