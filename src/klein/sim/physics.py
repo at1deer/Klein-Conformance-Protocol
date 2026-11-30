@@ -1,7 +1,7 @@
 """
 Klein Physics & Math Engine v1.0
 
-Discrete optical pathfinding plus reversible random walk on the same weighted
+Discrete optical pathfinding plus outgoing-weight random walk on the same weighted
 graph, intended for the Klein Protocol's *planning* side. None of this is a
 claim about substrate execution; see CLAIMS_LEDGER.md for the evidence side.
 
@@ -19,14 +19,15 @@ Two analogies are honored by the math here and used as the design vocabulary:
     repulsor barriers raise it. Light minimizes ∫ n ds; this solver minimizes
     its discrete graph analogue with A*.
 
-2.  WaveSolver. Natural reversible random walk on the same weighted graph,
+2.  WaveSolver. Random walk on the same weighted graph,
     Doyle-Snell conductance form for a resistor network. Treat each edge as a
     resistor with conductance ``c_ij = 1 / edge_cost``. The transition law is
 
         P(i → j) = c_ij / Σ_k c_ik
 
-    This is the standard reversible Markov chain on the impedance graph
-    (Doyle & Snell, *Random Walks and Electric Networks*). It is **not**
+    For symmetric reciprocal conductances, this has the standard reversible
+    resistor-network interpretation (Doyle & Snell, *Random Walks and
+    Electric Networks*). General directed graphs need not be reversible. It is **not**
     quantum-mechanical wave mechanics; nothing here uses complex amplitudes
     or interference.
 
@@ -41,7 +42,7 @@ Where:
       (−∞, 0.95]
     - n_eff(midpoint) = (Z + ε)(1 − Φ) is the discrete effective refractive
       index
-    - H(n): Admissible A* heuristic = EuclideanDist(n, goal) × Z_min_global
+    - H(n): Admissible A* heuristic = EuclideanDist(n, goal) × max(0, (Z_min_global + ε)(1 − PHI_MAX))
 
 The unit of cost is the **Geodesic Meter (Gm)**, the effective optical-path
 length on a graph after impedance and refractive-index modulation. This is the
@@ -289,10 +290,11 @@ def compute_heuristic(
     """
     Compute admissible A* heuristic.
     
-    Formula: H(n) = EuclideanDist(n, goal) × Z_min_global
+    Formula: H(n) = EuclideanDist(n, goal) × max(0, (Z_min_global + EPSILON)(1 − PHI_MAX))
     
-    This heuristic never overestimates because it uses the minimum possible
-    impedance, making it admissible for A*.
+    The coefficient is a lower bound on effective edge cost per unit
+    Euclidean length, including the largest permitted positive field.
+    For a fixed graph and field, the triangle inequality gives consistency.
     
     Args:
         position: Current node position
@@ -303,7 +305,7 @@ def compute_heuristic(
         Admissible heuristic estimate
     """
     dist = float(np.linalg.norm(goal - position))
-    return dist * max(z_min_global, EPSILON)
+    return dist * max(0.0, (z_min_global + EPSILON) * (1.0 - PHI_MAX))
 
 
 # =============================================================================
@@ -525,19 +527,19 @@ class GeodesicSolver:
 
 class WaveSolver:
     """
-    Natural reversible random walk on the same weighted graph used by
+    Outgoing-weight random walk on the same weighted graph used by
     ``GeodesicSolver``.
 
     Treat each directed edge ``(i → j)`` as a resistor with conductance
     ``c_ij = 1 / edge_cost(i → j)``. The transition probability out of node
-    ``i`` is then the Doyle-Snell conductance form for a random walk on a
-    resistor network:
+    ``i`` is then the normalized outgoing conductance form:
 
         P(i → j) = c_ij / Σ_k c_ik
                  = (1 / cost(i → j)) / Σ_k (1 / cost(i → k))
 
-    This is a textbook reversible Markov chain on the impedance graph
-    (Doyle & Snell, *Random Walks and Electric Networks*). It is **not**
+    The resistor-network interpretation and reversibility hold under symmetric
+    reciprocal conductances, not for arbitrary directed graphs. Dead ends
+    have no outgoing distribution. See Doyle & Snell for the symmetric case. It is **not**
     quantum-mechanical wave mechanics; there are no complex amplitudes and
     no interference. The name "WaveSolver" is retained for API stability;
     it could equivalently be called ``ResistorNetworkSolver`` or
@@ -571,9 +573,7 @@ class WaveSolver:
         Compute transition probabilities from a node to its successors.
 
         Each outgoing edge ``(node → j)`` is treated as a resistor with
-        conductance ``c_j = 1 / edge_cost(node → j)``. The Doyle-Snell
-        transition law for a reversible random walk on a resistor network
-        then gives
+        conductance ``c_j = 1 / edge_cost(node → j)``. Normalizing the outgoing conductances then gives
 
             P(node → j) = c_j / Σ_k c_k
 
