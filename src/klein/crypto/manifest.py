@@ -53,6 +53,7 @@ class RunManifestVerification:
     registry_provenance_status: str = "not_evaluated"
     registry_authority_id: str | None = None
     key_lifecycle_status: str | None = None
+    trusted_key_ids: tuple[str, ...] = ()
 
 
 def load_hail_jsonl(path: str | Path) -> list[dict[str, Any]]:
@@ -70,7 +71,7 @@ def load_run_manifest(path: str | Path) -> dict[str, Any]:
     """Load a Run Manifest JSON object with duplicate-key and non-finite rejection."""
     try:
         manifest = parse_ijson(Path(path).read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
+    except (ValueError, RecursionError) as exc:
         raise RunManifestError("RUN_MANIFEST_INVALID", f"manifest JSON parse failed: {exc}") from exc
     if not isinstance(manifest, dict):
         raise RunManifestError("RUN_MANIFEST_SCHEMA_INVALID", "manifest must be a JSON object")
@@ -385,6 +386,15 @@ def verify_run_manifest(
         trusted_key_id=trusted_key_id,
         trusted_public_key=trusted_public_key,
     )
+    trusted_key_ids = tuple(
+        dict.fromkeys(
+            str(signature["key_id"])
+            for signature in verified_signatures
+            if _trust_status(
+                [signature], trusted_key_id=trusted_key_id, trusted_public_key=trusted_public_key
+            ) == "trusted"
+        )
+    )
     trust_reason = "no_trust_policy"
     trust_error_code = "BACKEND_IDENTITY_UNTRUSTED" if trust == "untrusted" else None
     identity_status = "not_evaluated"
@@ -426,6 +436,7 @@ def verify_run_manifest(
                 message=str(exc),
             )
         trusted_results = [result for result in policy_results if result.trusted]
+        trusted_key_ids = tuple(dict.fromkeys(r.key_id for r in trusted_results if r.key_id is not None))
         if trusted_results:
             selected = trusted_results[0]
             trust = "trusted"
@@ -481,6 +492,7 @@ def verify_run_manifest(
         ok=True,
         signature_count=len(signatures),
         verified_key_ids=tuple(verified_key_ids),
+        trusted_key_ids=trusted_key_ids,
         signature_status="valid",
         trust_status=trust,
         trust_reason=trust_reason,

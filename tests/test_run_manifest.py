@@ -323,3 +323,17 @@ def test_conformance_manifest_details_verify_against_events() -> None:
     assert details["run_manifest_key_id"] == "klein-test-backend-001"
     assert details["run_manifest_signature_algorithm"] == "Ed25519"
     assert details["run_manifest_error_code"] is None
+
+
+def test_verified_cosignature_is_not_implied_authorized() -> None:
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    manifest = _manifest()
+    cosigned = sign_run_manifest(
+        manifest["payload"], Ed25519PrivateKey.generate(), key_id="not-in-trust-policy"
+    )
+    manifest["signatures"].extend(cosigned["signatures"])
+    result = verify_run_manifest(manifest, trust_policy=load_trust_policy(TRUST_POLICY))
+    assert result.ok
+    assert result.verified_key_ids == ("klein-test-backend-001", "not-in-trust-policy")
+    assert result.trusted_key_ids == ("klein-test-backend-001",)

@@ -280,7 +280,7 @@ def _verify_signature_and_trust(
     result.registry_authority_id = verification.registry_authority_id
     result.key_lifecycle_status = verification.key_lifecycle_status
     result.manifest_key_ids = list(verification.verified_key_ids)
-    result.trusted_key_ids = list(verification.verified_key_ids) if verification.trust_status == "trusted" else []
+    result.trusted_key_ids = list(verification.trusted_key_ids)
     if not verification.ok:
         result.add_error(
             verification.error_code or "RUN_MANIFEST_INVALID",
