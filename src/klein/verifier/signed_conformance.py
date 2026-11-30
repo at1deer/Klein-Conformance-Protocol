@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
@@ -45,6 +46,13 @@ def verify_signed_conformance(
     manifest = _load_manifest(result, manifest_path)
     trust_policy = _load_policy(result, trust_policy_path)
     backend_registry = _load_registry(result, backend_registry_path)
+    if require_signed_registry and backend_registry_path is None:
+        result.backend_identity_registry_status = "fail"
+        result.add_error(
+            "BACKEND_IDENTITY_REGISTRY_REQUIRED",
+            "signed registry verification requires a registry artifact",
+            check="backend_identity_registry_status",
+        )
 
     if manifest is not None:
         _extract_manifest_fields(result, manifest)
@@ -349,8 +357,8 @@ def _verify_report_binding(
     try:
         from jsonschema import Draft7Validator
 
-        schema_path = Path("schemas/conformance_report.schema.json")
-        schema = parse_ijson(schema_path.read_text(encoding="utf-8"))
+        schema_text = files("klein").joinpath("catalogs", "conformance_report.schema.json").read_text(encoding="utf-8")
+        schema = parse_ijson(schema_text)
         Draft7Validator(schema).validate(report)
     except Exception as exc:  # noqa: BLE001 - normalize optional report validation failures.
         result.report_binding_status = "fail"

@@ -42,6 +42,8 @@ def verify_run_bundle(
         _verify_entry_hashes(result, source.root, source.bundle)
         if result.bundle_entry_hash_status == "pass":
             _verify_artifact_entry(result, source.root / str(source.bundle.entries["artifact"]))
+            if trust_policy_path is not None and trust_policy_path.resolve().is_relative_to(source.root.resolve()):
+                raise RunBundleError("RUN_BUNDLE_INVALID", "caller-supplied trust policy must be outside the bundle directory")
             policy_path = trust_policy_path or source.root / str(source.bundle.entries["trust_policy"])
             result.trust_policy_source = "externally_supplied" if trust_policy_path is not None else "bundled"
             signed = verify_signed_conformance(
@@ -240,7 +242,7 @@ def _verify_backend_capabilities(
     result.backend_capability_scope_status = verification.capability_scope_status
     result.backend_capability_error_code = verification.error_code
     result.declared_conformance_levels = level_result.declared_levels
-    result.verified_conformance_levels = level_result.verified_levels
+    result.verified_conformance_levels = level_result.verified_levels if verification.ok else []
     result.conformance_level_catalog_status = level_result.catalog_status
     result.conformance_level_dependency_status = level_result.dependency_status
     result.conformance_level_error_code = level_result.error_code

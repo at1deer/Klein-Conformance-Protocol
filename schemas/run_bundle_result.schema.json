@@ -146,6 +146,9 @@
         "type": "string"
       }
     },
+    "trust_policy_source": {
+      "enum": ["not_evaluated", "bundled", "externally_supplied"]
+    },
     "trust_status": {
       "type": "string"
     },

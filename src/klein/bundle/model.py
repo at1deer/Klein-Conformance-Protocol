@@ -125,6 +125,7 @@ class RunBundleResult:
             "hail_chain_digest": self.hail_chain_digest,
             "run_manifest_key_ids": self.run_manifest_key_ids,
             "trust_status": self.trust_status,
+            "trust_policy_source": self.trust_policy_source,
             "backend_id": self.backend_id,
             "profile_id": self.profile_id,
             "artifact_hash": self.artifact_hash,

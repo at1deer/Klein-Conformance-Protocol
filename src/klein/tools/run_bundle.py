@@ -34,6 +34,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     verify = subparsers.add_parser("verify", help="Verify a KCP Run Bundle v1.")
     verify.add_argument("--bundle", type=Path, required=True, help="Bundle directory or .kcprun path.")
+    verify.add_argument("--trust-policy", type=Path, help="Use a caller-supplied Trust Policy v1.")
     verify.add_argument("--require-signed-registry", action="store_true", help="Require trusted signed registry provenance.")
     verify.add_argument("--require-backend-capabilities", action="store_true", help="Require bundled backend capability declaration.")
     verify.add_argument("--json", action="store_true", help="Emit stable JSON output.")
@@ -73,6 +74,7 @@ def _create(args: argparse.Namespace) -> int:
 def _verify(args: argparse.Namespace) -> int:
     result = verify_run_bundle(
         args.bundle,
+        trust_policy_path=args.trust_policy,
         require_signed_registry=args.require_signed_registry,
         require_backend_capabilities=args.require_backend_capabilities,
     )

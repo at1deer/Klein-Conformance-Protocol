@@ -6,7 +6,7 @@ import shutil
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 _MAX_BUNDLE_BYTES = 64 * 1024 * 1024
 _MAX_BUNDLE_MEMBERS = 64
@@ -111,6 +111,8 @@ def _load_zip_bundle(path: Path) -> BundleSource:
             raise RunBundleError("RUN_BUNDLE_INVALID", "bundle exceeds member limit")
         if sum(info.file_size for info in entries) > _MAX_BUNDLE_BYTES:
             raise RunBundleError("RUN_BUNDLE_INVALID", "bundle exceeds uncompressed size limit")
+        if any(info.compress_type not in {ZIP_STORED, ZIP_DEFLATED} or info.flag_bits & 1 for info in entries):
+            raise RunBundleError("RUN_BUNDLE_INVALID", "bundle uses unsupported compression or encryption")
         names = [info.filename for info in entries if not info.is_dir()]
         _validate_zip_member_names(names)
         if "bundle.json" not in names:

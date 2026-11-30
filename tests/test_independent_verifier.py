@@ -213,3 +213,21 @@ def test_archive_and_manifest_limits_fail_closed(tmp_path: Path) -> None:
     with zipfile.ZipFile(large, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("bundle.json", b" " * (1024 * 1024 + 1))
     assert not verify_run_bundle(large).ok
+
+
+def test_missing_required_signed_registry_is_not_success(tmp_path: Path) -> None:
+    outcome = verify_bundle_independently(_bundle(tmp_path), require_signed_registry=True)
+    assert not outcome.ok
+    assert outcome.checks["backend_identity_registry"] == "fail"
+    assert any(
+        error["error_code"] == "BACKEND_IDENTITY_REGISTRY_REQUIRED" for error in outcome.errors
+    )
+
+
+def test_packaged_report_schema_does_not_depend_on_cwd(monkeypatch, tmp_path: Path) -> None:
+    from importlib.resources import files
+
+    schema = files("klein").joinpath("catalogs", "conformance_report.schema.json")
+    expected = json.loads(Path("schemas/conformance_report.schema.json").read_text())
+    monkeypatch.chdir(tmp_path)
+    assert json.loads(schema.read_text()) == expected
