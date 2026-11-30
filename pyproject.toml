@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "klein-protocol"
-version = "1.0.0a1"
+version = "1.0.0a2"
 description = "A substrate conformance protocol for physical execution under uncertainty"
 readme = "README.md"
 license = "MIT"
@@ -59,10 +59,10 @@ crypto = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/at1deer/klein"
-Documentation = "https://github.com/at1deer/klein#readme"
-Repository = "https://github.com/at1deer/klein.git"
-Issues = "https://github.com/at1deer/klein/issues"
+Homepage = "https://github.com/at1deer/Klein-Conformance-Protocol"
+Documentation = "https://github.com/at1deer/Klein-Conformance-Protocol#readme"
+Repository = "https://github.com/at1deer/Klein-Conformance-Protocol.git"
+Issues = "https://github.com/at1deer/Klein-Conformance-Protocol/issues"
 
 [project.scripts]
 klein-sim = "klein.sim.runner:main"

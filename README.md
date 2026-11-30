@@ -4,6 +4,19 @@
 
 KCP is a protocol stack for producing, packaging, signing, and independently verifying evidence of physical-substrate execution attempts under uncertainty. It is aimed at making heterogeneous programmable-matter substrates describable, testable, and comparable without pretending physical execution is deterministic.
 
+## The Last Equation: planning and evidence alpha
+
+KCP retains its original scalar route planner for comparing fixed modeled routes.
+The transition-contract work asks a different question: whether one declared
+operation and a bounded set of external programs cover all allowed initial
+states, retain required distinctions, and leave a correction path under stated
+assumptions. See the [research ledger](research/tae/LEDGER.md) and
+[release notes](RELEASE_NOTES.md) for the precise supported interfaces.
+
+A checked planning certificate is conditional on the supplied model and scope.
+It is not a record of execution, a guarantee about a fabricated device, or a
+measurement of energy or safety.
+
 ## Current Alpha Status
 
 This repository is a public alpha for the KCP core evidence and execution stack.

@@ -4,6 +4,18 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [1.0.0a2] — The Last Equation planning and evidence alpha
+
+- Retain the scalar route planner and ship scoped transition-contract research,
+  a bounded planning interface, verifier checks and runnable examples.
+- Preserve lower-layer failures in the independent run-bundle result; distinguish
+  caller-supplied trust policy from trust embedded in a bundle.
+- Include test fixtures, the historical research replay command, and scope and
+  reproducibility documentation in the source distribution.
+
+No physical-execution, device conformance, or hardware-attestation claim changes.
+
+
 ### Physics-engine vocabulary reframe (planning side only, no numerical changes)
 
 Reframed the planning-side physics engine away from "Principle of Least Action +
