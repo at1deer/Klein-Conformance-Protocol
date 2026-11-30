@@ -17,6 +17,7 @@ use crate::trust_policy::{authorize, authorize_with_registry_key};
 
 const MAX_BUNDLE_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_BUNDLE_MEMBERS: usize = 64;
+const MAX_BUNDLE_MANIFEST_BYTES: u64 = 1024 * 1024;
 
 #[derive(Debug, Default)]
 pub struct VerifyOptions<'a> {
@@ -466,7 +467,7 @@ fn verify_bundle_into(
         if options.require_signed_registry {
             result.fail(
                 "backend_identity_registry",
-                "BACKEND_REGISTRY_PROVENANCE_REQUIRED",
+                "BACKEND_IDENTITY_REGISTRY_REQUIRED",
                 "trusted signed registry is required",
             );
             return Ok(());
@@ -644,7 +645,9 @@ fn validate_members(
             message: error.to_string(),
         })?;
         total = total.saturating_add(file.size());
-        if total > MAX_BUNDLE_BYTES {
+        if total > MAX_BUNDLE_BYTES
+            || (file.name() == "bundle.json" && file.size() > MAX_BUNDLE_MANIFEST_BYTES)
+        {
             return Err(limit_diagnostic());
         }
         if file.is_dir() {

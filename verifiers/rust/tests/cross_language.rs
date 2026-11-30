@@ -177,14 +177,17 @@ fn missing_and_unsigned_required_registry_fail_closed() {
         require_signed_registry: true,
         ..VerifyOptions::default()
     };
-    for name in ["valid_signed_run", "valid_signed_run_with_registry"] {
+    for (name, code) in [
+        ("valid_signed_run", "BACKEND_IDENTITY_REGISTRY_REQUIRED"),
+        (
+            "valid_signed_run_with_registry",
+            "BACKEND_REGISTRY_PROVENANCE_REQUIRED",
+        ),
+    ] {
         let path = format!("../../tests/fixtures/run_bundle/{name}.kcprun");
         let result = verify_bundle_result_with_options(Path::new(&path), &options);
         assert!(!result.ok());
-        assert!(result
-            .errors
-            .iter()
-            .any(|item| item.error_code == "BACKEND_REGISTRY_PROVENANCE_REQUIRED"));
+        assert!(result.errors.iter().any(|item| item.error_code == code));
     }
     let signed =
         Path::new("../../tests/fixtures/run_bundle/valid_signed_run_with_signed_registry.kcprun");
