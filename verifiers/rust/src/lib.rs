@@ -7,6 +7,7 @@ pub mod errors;
 pub mod fixtures;
 pub mod hail_chain;
 pub mod manifest;
+pub mod package;
 pub mod platform;
 pub mod registry;
 pub mod trust_policy;

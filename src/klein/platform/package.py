@@ -120,7 +120,12 @@ def verify_package(path: Path) -> dict[str, Any]:
     _digest_claim(add, manifest, files)
     if claims[-1]["verdict"] != "established":
         return _result(claims, certificate_claims)
-    loaded = _load_members(files)
+    try:
+        loaded = _load_members(files)
+    except (UnicodeError, ValueError, PackageError) as exc:
+        add("contract_certificate_link", "rejected", str(exc)[:160])
+        add("certificate_replay", "not_evaluated", "the records did not validate")
+        return _result(claims, certificate_claims)
     _link_contract(add, loaded, certificate_claims)
     _link_binding(add, loaded)
     _link_execution(add, loaded, files)
@@ -312,7 +317,11 @@ def _link_session(add: Any, loaded: dict[str, Any], files: dict[str, bytes]) -> 
     if "journal.jsonl" not in files or not isinstance(loaded.get("evidence"), dict):
         add("session_identity", "not_evaluated", "the journal or the evidence is absent")
         return
-    journal_ids = _session_ids(files["journal.jsonl"])
+    try:
+        journal_ids = _session_ids(files["journal.jsonl"])
+    except (UnicodeError, ValueError) as exc:
+        add("session_identity", "rejected", str(exc)[:160])
+        return
     evidence_id = loaded["evidence"].get("session_id")
     if len(journal_ids) != 1 or not isinstance(evidence_id, str) or evidence_id not in journal_ids:
         add("session_identity", "rejected", "the journal and the evidence do not share one session")
@@ -336,7 +345,11 @@ def _link_examiner(add: Any, loaded: dict[str, Any], files: dict[str, bytes]) ->
     if "examiner_journal.jsonl" not in files:
         add("examiner_record", "not_evaluated", "no examiner journal was packed")
         return
-    ids = _session_ids(files["examiner_journal.jsonl"])
+    try:
+        ids = _session_ids(files["examiner_journal.jsonl"])
+    except (UnicodeError, ValueError) as exc:
+        add("examiner_record", "rejected", str(exc)[:160])
+        return
     if len(ids) != 1 or ids.pop() != loaded.get("session_id"):
         add("examiner_record", "rejected", "the examiner journal is not this execution")
         return

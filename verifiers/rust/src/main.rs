@@ -7,6 +7,7 @@ use klein_verifier_rs::bundle::{
 };
 use klein_verifier_rs::certificate::{parse_artifact, refused, replay_certificate};
 use klein_verifier_rs::fixtures::verify_fixtures;
+use klein_verifier_rs::package::verify_package;
 use klein_verifier_rs::platform::{verify_binding_documents, verify_platform_fixture, verify_recorded_execution};
 
 #[derive(Parser)]
@@ -46,6 +47,11 @@ enum Command {
         certificate: PathBuf,
         executable: PathBuf,
         implementation: PathBuf,
+    },
+    VerifyPackage {
+        package: PathBuf,
+        #[arg(long)]
+        trust_policy: Option<PathBuf>,
     },
     VerifyBundle {
         bundle: PathBuf,
@@ -152,6 +158,15 @@ fn main() -> anyhow::Result<()> {
                 _ => refused("malformed_json"),
             };
             println!("{}", serde_json::to_string(&verdict)?);
+        }
+        Command::VerifyPackage {
+            package,
+            trust_policy,
+        } => {
+            println!(
+                "{}",
+                serde_json::to_string(&verify_package(&package, trust_policy.as_deref()))?
+            );
         }
         Command::VerifyBundle {
             bundle,
