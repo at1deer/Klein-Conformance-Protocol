@@ -73,7 +73,7 @@ Next action: DAY-003, make the Rust verifier consume the same portable artifacts
 
 Status: PARTIAL
 
-Commit: recorded after this checkpoint is created.
+Commit: `6a6460609768f4b452b38fe493afe9a83ae86d5a`
 
 Implementation:
 
