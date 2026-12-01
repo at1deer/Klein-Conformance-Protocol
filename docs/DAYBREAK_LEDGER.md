@@ -157,7 +157,7 @@ Next action: DAY-006, run the public interfaces from an empty directory and a cl
 
 Status: PARTIAL
 
-Commit: recorded after this checkpoint is created.
+Commit: `0f2955577e67007792562f35a27bf321a7f5867d`
 
 Implementation:
 
