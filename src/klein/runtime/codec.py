@@ -15,6 +15,7 @@ from klein.common.hashing import parse_ijson
 
 WIRE_VERSION = 1
 PROTOCOL = "kcp.wire.v1"
+MAX_MESSAGE_BYTES = 65_536
 
 
 class WireError(ValueError):
@@ -33,10 +34,15 @@ class _Msg(BaseModel):
 def encode(message: dict[str, Any]) -> str:
     if message.get("v") != WIRE_VERSION or not isinstance(message.get("type"), str):
         raise WireError("message requires v=1 and a type")
-    return json.dumps(message, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n"
+    encoded = json.dumps(message, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n"
+    if len(encoded.encode("utf-8")) > MAX_MESSAGE_BYTES:
+        raise WireError("message exceeds 65536 bytes")
+    return encoded
 
 
 def decode(line: str) -> dict[str, Any]:
+    if len(line.encode("utf-8")) > MAX_MESSAGE_BYTES:
+        raise WireError("message exceeds 65536 bytes")
     try:
         value = parse_ijson(line)
     except (UnicodeError, ValueError) as exc:

@@ -105,6 +105,37 @@ Limitations:
 - The verifier understands the current session journal. It does not yet interpret pause, resume, or emergency-stop acknowledgments as first-class outcomes. Those lifecycle edges exist, and the runtime work is NIGHT-004.
 - A bundle with no external trust policy is still marked consistent. Strict authorization is NIGHT-006.
 
-## NIGHT-004 through NIGHT-018
+## NIGHT-004 — Close the runtime's failure boundaries
+
+Status: COMPLETE
+
+Commit: recorded after this checkpoint is created.
+
+Implementation:
+
+- Each session has its own identifier. Submits carry that identifier, a correlation number, and an execution id.
+- Acknowledgments are accepted only when the correlation number and execution id match the outstanding submit. A malformed, stale, duplicate, or unrelated acknowledgment becomes `unknown` and is not retried.
+- A missing acknowledgment is retried only when the action declares both `safe_to_retry` and `idempotent`, and the retry reuses the same execution id. An unknown outcome is not permission to send a new operation.
+- Observations must name the execution they follow and carry a strictly increasing sequence. A stale or missing observation is `unknown`.
+- Backend identity, profile, and a non-empty topology are checked before arming. Health must stay non-negative and must not move backward.
+- Wire messages are limited to 65536 bytes and the subprocess queue to 32 lines.
+- An existing non-empty journal is not truncated. Opening it again without `resume=True` is refused.
+- Pause returns control after the current step. Resume continues the same policy node. Cancel from pause refuses a later resume.
+- Emergency stop becomes `emergency_stopped` only when the stop acknowledgment is applied. Otherwise the session is `unknown`.
+- A transport failure after the session object exists still writes partial evidence.
+- `FaultyBackend` scripts wrong identifiers, stale correlations, malformed replies, timeouts, stale observations, contradictory health, and rejected stops.
+
+Tests:
+
+- `tests/test_runtime_faults.py` covers those cases. Runtime, evidence, binding, and platform regressions passed.
+- Full Python suite: 516 passed, 7 skipped, on Windows/Python 3.12.
+
+Limitations:
+
+- Pause is cooperative at step boundaries. It does not preempt an operation that has already been submitted.
+- The subprocess queue bound is enforced by the host reader. A peer that ignores the limit is disconnected rather than parsed.
+- Crash reconciliation reports `unknown` for an outstanding non-retryable submit. It does not yet restart the backend process automatically.
+
+## NIGHT-005 through NIGHT-018
 
 Status: NOT STARTED

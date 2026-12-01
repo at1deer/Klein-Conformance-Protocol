@@ -243,20 +243,31 @@ def execute(
         client = InProcessBackend(scenario)
     else:
         return _result(False, EXIT_INVALID, error="backend must be inprocess or subprocess")
-    session = RuntimeSession(client, executable, journal, contract=contract)
+    session: RuntimeSession | None = None
     try:
+        session = RuntimeSession(client, executable, journal, contract=contract)
         session.connect()
         session.validate()
         session.arm(operator_ack=True, interlock_closed=interlock_closed)
         state = session.run()
         evidence = session.evidence()
     except (OSError, RuntimeError, TimeoutError, ConnectionError) as exc:
+        evidence = _partial_evidence(session, output) if session is not None else None
         client.close()
-        return _result(False, EXIT_FAULT, error=str(exc)[:400])
+        return _result(False, EXIT_FAULT, error=str(exc)[:400], evidence=evidence)
     client.close()
     (output / "evidence.json").write_bytes(dumps(evidence))
     code = EXIT_OK if state.value == "completed" else EXIT_FAULT
     return _result(code == EXIT_OK, code, session_state=state.value, divergence=session.divergence, evidence=evidence)
+
+
+def _partial_evidence(session: RuntimeSession, output: Path) -> dict[str, Any] | None:
+    try:
+        evidence = session.evidence()
+        (output / "evidence.json").write_bytes(dumps(evidence))
+    except (OSError, RuntimeError, ValueError):
+        return None
+    return evidence
 
 
 def inspect_evidence(path: Path) -> dict[str, Any]:

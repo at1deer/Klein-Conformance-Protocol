@@ -47,6 +47,7 @@ class ReferenceDevice:
         self._uncertain = scenario.uncertain_once
         self._miss = scenario.missing_observation_once
         self.submit_count = 0
+        self.last_exec_id: str | None = None
 
     def capabilities(self) -> dict[str, Any]:
         operations = sorted(action.name for action in self.scenario.contract.actions)
@@ -74,6 +75,7 @@ class ReferenceDevice:
     def submit(self, message: dict[str, Any]) -> dict[str, Any] | None:
         self.submit_count += 1
         exec_id = str(message["exec_id"])
+        self.last_exec_id = exec_id
         if exec_id in self.applied:
             return dict(self.applied[exec_id])
         if self._uncertain:
@@ -99,6 +101,7 @@ class ReferenceDevice:
                 "v": 1,
                 "type": "observation",
                 "seq": self.sequence,
+                "exec_id": self.last_exec_id,
                 "source": "sensor",
                 "quality": "missing",
                 "signals": {},
@@ -114,6 +117,7 @@ class ReferenceDevice:
             "v": 1,
             "type": "observation",
             "seq": self.sequence,
+            "exec_id": self.last_exec_id,
             "source": "sensor",
             "quality": "modeled",
             "signals": signals,

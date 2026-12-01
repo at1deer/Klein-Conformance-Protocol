@@ -9,8 +9,10 @@ import threading
 from pathlib import Path
 from typing import IO, Any
 
-from klein.runtime.codec import decode, encode, hello, hello_ack
+from klein.runtime.codec import MAX_MESSAGE_BYTES, decode, encode, hello, hello_ack
 from klein.runtime.device import DeviceScenario, ReferenceDevice
+
+MAX_QUEUED_LINES = 32
 
 
 class InProcessBackend:
@@ -54,6 +56,9 @@ class _Lines:
 
     def _pump(self, stream: IO[str]) -> None:
         for line in stream:
+            if len(line.encode("utf-8")) > MAX_MESSAGE_BYTES or self._queue.qsize() >= MAX_QUEUED_LINES:
+                self._queue.put("")
+                break
             self._queue.put(line)
         self._queue.put(None)
 
@@ -64,6 +69,8 @@ class _Lines:
             raise TimeoutError("backend timed out") from exc
         if line is None:
             raise ConnectionError("backend closed the connection")
+        if line == "":
+            raise ConnectionError("backend exceeded the message or queue bound")
         return decode(line)
 
 
