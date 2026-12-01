@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
-import os
+import shutil
 import subprocess
 from pathlib import Path
 
+import pytest
 from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA44PrivateKey
 
 from klein.common.hashing import canonical_json_bytes
@@ -19,9 +20,12 @@ PAYLOAD = {"schema_version": "klein.crypto.payload.v1", "text": "daybreak"}
 
 def test_rust_accepts_a_python_mldsa44_signature_and_rejects_a_mutation(tmp_path: Path) -> None:
     if not VERIFIER.is_file():
+        cargo = shutil.which("cargo")
+        if cargo is None:
+            pytest.skip("cargo is not available")
         subprocess.run(
             [
-                os.path.expandvars(r"%USERPROFILE%\.cargo\bin\cargo.exe"),
+                cargo,
                 "build",
                 "--release",
                 "--locked",

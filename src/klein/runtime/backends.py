@@ -96,10 +96,12 @@ def agent_command(scenario_path: Path) -> list[str]:
                 return [str(candidate), scenario]
         raise RuntimeError("the frozen application does not contain klein-backend")
     executable = Path(sys.executable)
-    if executable.name.lower() not in {"python.exe", "pythonw.exe"}:
-        sibling = executable.with_name("python.exe")
-        if sibling.is_file():
-            executable = sibling
+    if executable.name.lower() not in {"python", "python3", "python.exe", "python3.exe", "pythonw.exe"}:
+        for sibling_name in ("python.exe", "python3.exe", "python", "python3"):
+            sibling = executable.with_name(sibling_name)
+            if sibling.is_file():
+                executable = sibling
+                break
     return [str(executable), "-m", "klein.runtime.agent", scenario]
 
 

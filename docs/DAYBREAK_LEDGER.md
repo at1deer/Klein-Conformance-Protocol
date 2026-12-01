@@ -512,7 +512,7 @@ Commands and results:
 
 Limitations:
 
-- GitHub Actions for the commits after `a56b2340fe17ef1000ae7aba033f73f651c8291c` start when those commits are pushed. The local commands above are the qualification record.
+- GitHub Actions run `46736807177` failed the Linux pytest jobs. The interpreter check accepted only `python.exe`, the frozen-backend test created a Windows filename, and the ML-DSA test called a Windows cargo path. Those three tests were corrected after the run. Rust, schema validation, lint, and the Windows Python 3.10 and 3.12 jobs passed.
 - The three conformance skips are the historical full-suite gates.
 
 Next action: DAY-019, the release candidate.
