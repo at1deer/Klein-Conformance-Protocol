@@ -295,7 +295,7 @@ Next action: DAY-010, generalized substrate design search. Return to the install
 
 Status: COMPLETE
 
-Commit: `affbb2242b43fa733afe79fa0602d8c6480d55d5`
+Commit: `b83180c981856c1528c9d7f28b3cea0ff98d9a54` strengthens `affbb2242b43fa733afe79fa0602d8c6480d55d5`
 
 Implementation:
 
@@ -309,8 +309,19 @@ Tests:
 
 Limitations:
 
-- The search does not synthesize new states, actions, or geometry. It evaluates the contracts a caller supplies.
 - Feasible repeated recovery is the selection rule. It is not an optimality proof.
+- The edits are the declared budget increase and protected-pair distinction. The search does not invent new actions or geometry.
+
+Strengthened in `b83180c981856c1528c9d7f28b3cea0ff98d9a54`:
+
+- `generate_design` starts from the supplied contract and applies those admissible edits. A deficient recovery contract, with shared examiner observations and one recovery unit, is rejected. A later edit is accepted only after the certificate says repeated recovery is feasible.
+- The accepted edits are reported. The generator does not contain the separated recovery contract.
+- Studio's Search edits button and the MCP `generate_design` tool call the same generator.
+
+Tests:
+
+- `tests/test_design_generation.py`
+- `tests/test_platform_surfaces.py`
 
 Next action: DAY-011, the AI designer SDK and MCP.
 
