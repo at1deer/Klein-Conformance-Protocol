@@ -360,7 +360,7 @@ Limitations:
 
 Status: COMPLETE WITH DECLARED SCOPE
 
-Commit: recorded after this checkpoint is created.
+Commit: `6e1da61bd1460e2b28a3854692ba4ad5e741552e`
 
 Implementation:
 
