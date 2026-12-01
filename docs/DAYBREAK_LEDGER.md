@@ -73,7 +73,7 @@ Next action: DAY-003, make the Rust verifier consume the same portable artifacts
 
 Status: COMPLETE WITH DECLARED SCOPE
 
-Commit: recorded after this checkpoint is created.
+Commit: `12a1e8ea0aff7b9033938affa43bd6f8efb5e907`
 
 Implementation:
 
