@@ -221,6 +221,32 @@ Limitations:
 
 Next action: DAY-007, visual substrate engineering in Studio.
 
-## DAY-007 through DAY-019
+## DAY-007 — Visual substrate engineering
+
+Status: COMPLETE
+
+Commit: `56a031c485fcaf71bd7d5adf457d9649bf7df9c0`
+
+Implementation:
+
+- Studio draws the contract as a graph. A DMF profile is drawn as electrodes and a mechanical profile as modules. The view can be switched without changing the contract.
+- A state can be selected and dragged. The inspector shows that state's observations, tags, and outgoing actions. Positions belong to the view. They are not written into the contract and they are not measurements.
+- Zoom is 50% to 250%. Budget edits and edge removals are sent to `/api/v1/validate` and kept only when the contract still validates. A rejected edit is restored.
+- The page states that hardware actuation is not enabled. A hardware realization is still refused.
+
+Tests:
+
+- `tests/test_platform_surfaces.py` checks the canvas, the validation endpoint, a rejected contract, and the existing hardware refusal.
+- The workspace was opened at `http://127.0.0.1:8772/`. The DMF example rendered five electrodes, the selected electrode showed only its disclosed observations, zoom displayed 125%, a budget increase was kept, and a negative budget was rejected and restored.
+
+Limitations:
+
+- Dragging updates the view. It does not create or delete a transition.
+- The editor does not import geometry. A later ticket owns scientific-model ingestion.
+- Studio simulation still does not execute the examiner correction. That workspace is DAY-008.
+
+Next action: DAY-008, execution timeline and examiner workspace.
+
+## DAY-008 through DAY-019
 
 Status: NOT STARTED
