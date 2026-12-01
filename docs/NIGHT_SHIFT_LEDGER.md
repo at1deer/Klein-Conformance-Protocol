@@ -77,7 +77,7 @@ Limitations:
 
 Status: COMPLETE
 
-Commit: recorded after this checkpoint is created.
+Commit: `7323365b8b5a3e1f79fadc7738a34be3a844505a`
 
 Implementation:
 
