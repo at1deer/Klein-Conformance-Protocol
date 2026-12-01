@@ -1,0 +1,13 @@
+KCP 1.0.0a3 release-candidate checksums
+
+These SHA-256 values describe local build products of commit
+970d6e7. They are not inside those archives. This is not a published
+release. Do not move the v1.0.0a2 tag.
+
+322b4ab3c8d5547828b92f89b8079514d9d3f08bf8ad70a09753870b9a592211  klein_protocol-1.0.0a3-py3-none-any.whl
+f384248fb98d15e9b1308853d89bfedfe9f0b595f7263a7f59c12a76980ba27e  klein_protocol-1.0.0a3.tar.gz
+580870657b30a414bcaf36c102d61199a65a0a20615507daaee5cf2f627bd9e5  klein-verifier-rs.exe
+
+The wheel was installed into a clean Python 3.12 virtual environment and
+`klein demo` completed with physical_execution_proved=false. The Rust
+binary is the locked Windows release build. It does not verify ML-DSA-44.

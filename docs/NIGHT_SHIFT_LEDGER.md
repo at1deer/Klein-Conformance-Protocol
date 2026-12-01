@@ -449,6 +449,27 @@ Limitations:
 - The exhaustive oracle covers this contract. It is not a general randomized fuzzer.
 - `infeasibility_independently_proved` remains false.
 
-## NIGHT-018
+## NIGHT-018 — The 1.0.0a3 candidate is built and not published
 
-Status: NOT STARTED
+Status: COMPLETE WITH DECLARED SCOPE
+
+Commit: recorded after this checkpoint is created.
+
+Implementation:
+
+- `py -3.12 -m build` produced the wheel and the source distribution from commit `970d6e7`.
+- `cargo build --release --locked` produced `klein-verifier-rs.exe`.
+- A clean virtual environment, with the workspace path removed, imported the wheel from site-packages and ran `klein demo`. The report says the run is a simulation. `physical_execution_proved` is false.
+- Checksums are in `docs/A3_CANDIDATE_CHECKSUMS.txt`. They describe those local artifacts and are not inside them.
+- Pull request #1 is updated and remains unmerged. `v1.0.0a2` is unchanged.
+
+Tests:
+
+- Full Python suite before packaging: 553 passed, 3 skipped, on Windows/Python 3.12.
+- The flagship from the installed wheel.
+
+Limitations:
+
+- No GitHub release was published and the branch was not merged.
+- The verifier binary is the local Windows build, not a multi-platform release set.
+- The Rust verifier does not verify ML-DSA-44. ECDSA RFC 3161 tokens are not accepted. Physical device validation remains outstanding.
