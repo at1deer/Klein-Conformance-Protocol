@@ -191,11 +191,35 @@ Next action: DAY-004R, independent Rust verification of `.kcpp` packages.
 
 ## DAY-004R — Rust verifies a portable execution package
 
-Status: NOT STARTED
+Status: COMPLETE
 
-Rust must open a `.kcpp` archive, validate its structure and member digests, reconstruct the semantic bindings, verify the supported execution and examiner records, and apply an external trust policy where one is supported. Timestamp and attestation evidence stay unverified. Historical `.kcprun` and `.kcpb` verification stays on its existing path.
+Commit: `424219e56e046ea475fec3c2909cb098aee4e6ab`
 
-Next action: add a Rust package verifier and differential tests against the Python verifier, including adversarial mutations.
+Implementation:
+
+- `klein-verifier-rs verify-package` opens a `.kcpp` archive under the same size, member, compression, and path limits as the Python package reader. It checks the manifest digests, fills the documented model defaults, and then replays the certificate and the execution binding.
+- Examiner journals and recovery receipts are accepted only when they name the evidence session. A trust anchor packed in the archive is rejected and does not authorize the package. An external trust policy is read when one is supplied, and it cannot authorize a package that has no signed manifest.
+- Timestamp and attestation members stay `not_evaluated`, including when they do not claim physical execution. A member that sets `hardware_root` or `physical_execution_proved` true is rejected. It is not verified evidence.
+- `.kcprun` and `.kcpb` are refused by this command. `verify-bundle` still requires `.kcprun` and does not read a `.kcpp` file.
+- A hostile JSON member or journal line is a rejected claim in Python as well, instead of an uncaught parser exception.
+
+Tests:
+
+- `tests/test_package_parity.py` compares Python and Rust on a package whose contract and implementation omit default fields, on a journal whose bytes do not match the manifest, on a replaced session id, on an evidence file whose journal hash was changed, on a timestamp and attestation that claim physical authority, on a duplicate JSON key, and on a packed trust anchor.
+- The same test gives Rust an external trust policy and checks that `authorized` stays false and that timestamp and attestation stay `not_evaluated`.
+- `cargo test --locked --offline --manifest-path verifiers/rust/Cargo.toml`: 13 library tests and 13 cross-language fixture tests passed.
+
+Counterexample:
+
+- A `.kcpp` renamed to `.kcprun` is rejected as a historical format. A `.kcpp` passed to `verify-bundle` fails with `RUN_BUNDLE_UNSUPPORTED_FORMAT`.
+
+Limitations:
+
+- Rust fills the defaults the planner's model dump includes. It does not reimplement every pydantic constraint, so a document Python rejects for a constraint that is not part of the canonical dump can still reach replay.
+- An external trust policy cannot authorize a `.kcpp` package because the package has no signed manifest. Authorization stays false.
+- Timestamp and attestation files are not validated as trusted time or hardware attestation.
+
+Next action: DAY-007, visual substrate engineering in Studio.
 
 ## DAY-007 through DAY-019
 
