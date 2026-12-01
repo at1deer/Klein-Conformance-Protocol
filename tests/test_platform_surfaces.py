@@ -19,8 +19,15 @@ def test_design_loop_revises_an_ambiguous_contract(tmp_path: Path) -> None:
     report = run_design_loop(tmp_path)
     assert report["ok"] is True
     assert report["attempt_1"] == "ambiguous"
-    assert report["attempt_2"] == "feasible"
+    assert report["selected"]["separate"] is True
+    assert report["selected"]["reserve"] == 2
+    assert report["session_state"] == "completed"
+    assert report["export"]["structural_ok"] is True
+    assert report["export"]["authorized"] is False
     assert report["physical_execution_proved"] is False
+    statuses = [item["second_recovery_status"] for item in report["attempts"]]
+    assert "feasible" in statuses
+    assert statuses[0] != "feasible"
 
 
 def test_conformance_does_not_award_hardware() -> None:
@@ -34,7 +41,12 @@ def test_mcp_lists_profiles_and_does_not_expose_actuation() -> None:
     listed = handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
     names = [tool["name"] for tool in listed["result"]["tools"]]
     assert "list_profiles" in names
+    assert "revise_recovery" in names
     assert "arm_hardware" not in names
+    revised = handle({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "revise_recovery"}})
+    body = json.loads(revised["result"]["content"][0]["text"])
+    assert body["ok"] is True
+    assert body["physical_execution_proved"] is False
 
 
 def test_studio_serves_an_example_and_refuses_hardware(tmp_path: Path) -> None:

@@ -333,6 +333,29 @@ Limitations:
 - There is no separate examiner pane. Examiner results appear in the plan JSON.
 - Save uses a project directory supplied at startup. The page asks for a name with the browser prompt.
 
-## NIGHT-013 through NIGHT-018
+## NIGHT-013 — The design loop searches, then executes the accepted simulation
+
+Status: COMPLETE WITH DECLARED SCOPE
+
+Commit: recorded after this checkpoint is created.
+
+Implementation:
+
+- The design loop tries a finite family of recovery contracts. It does not assign the separated, two-unit design as the proposal.
+- It records the first plan, which is ambiguous, and keeps the first later candidate whose certificate says both the primary plan and the second recovery are feasible.
+- That candidate is compiled, executed in process with an operator acknowledgement, exported, and checked. The ephemeral export key does not authorize the bundle.
+- The local MCP server exposes `revise_recovery` for that same loop. It still has no hardware-actuation tool.
+
+Tests:
+
+- `tests/test_platform_surfaces.py` checks the search, the completed session, the structural export, the refused authorization, and the MCP tool.
+- Full Python suite: 541 passed, 3 skipped, on Windows/Python 3.12.
+
+Limitations:
+
+- The family is the four declared recovery variants. This is not a general design generator.
+- The exported trust file is an ephemeral demonstration key. Authorization stays false.
+
+## NIGHT-014 through NIGHT-018
 
 Status: NOT STARTED

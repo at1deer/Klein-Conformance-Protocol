@@ -13,6 +13,7 @@ from typing import Any
 TOOLS = [
     {"name": "list_profiles", "description": "List reference substrate profiles."},
     {"name": "plan_contract", "description": "Plan a transition contract JSON object."},
+    {"name": "revise_recovery", "description": "Search a bounded recovery-design family, execute the accepted simulation, and export it."},
 ]
 
 
@@ -45,6 +46,31 @@ def _call(params: dict[str, Any]) -> dict[str, Any]:
             result = plan_path(path)
         result.pop("certificate", None)
         return {"content": [{"type": "text", "text": json.dumps({"status": result.get("status"), "physical_execution_proved": False})}]}
+    if name == "revise_recovery":
+        import tempfile
+        from pathlib import Path
+
+        from klein.ai.loop import run_design_loop
+
+        with tempfile.TemporaryDirectory() as directory:
+            report = run_design_loop(Path(directory))
+        return {
+            "content": [
+                {
+                    "type": "text",
+                    "text": json.dumps(
+                        {
+                            "ok": report["ok"],
+                            "attempt_1": report.get("attempt_1"),
+                            "selected": report.get("selected"),
+                            "physical_execution_proved": False,
+                        }
+                    ),
+                }
+            ]
+        }
+    if name in {"arm_hardware", "energize"}:
+        raise ValueError("hardware actuation is not available")
     raise ValueError("tool is not available")
 
 
