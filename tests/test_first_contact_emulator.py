@@ -263,10 +263,8 @@ def test_reconnection_reconciles_a_pulse_and_interruption_is_exported(tmp_path: 
         stderr=subprocess.PIPE,
         text=True,
     )
-    assert proc.stdin is not None
-    proc.stdin.write('{"v":1')
-    proc.stdin.close()
-    _stdout, stderr = proc.communicate(timeout=5)
+    stdout, stderr = proc.communicate(input='{"v":1', timeout=5)
+    assert stdout == ""
     assert proc.returncode == 3
     assert "interrupted" in stderr
     assert "! interrupted" in (events.with_name(events.name + ".events.jsonl")).read_text(encoding="utf-8")
