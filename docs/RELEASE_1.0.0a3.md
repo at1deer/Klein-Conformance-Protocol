@@ -3,13 +3,19 @@
 This is a development release on top of v1.0.0a2. It does not replace that
 release and it does not certify physical execution.
 
-The software adds a unified command, a general finite transition planner,
-independent certificate replay, a host runtime with an in-process simulator
-and a separate reference backend, reference DMF, mechanical, and discrete
-profiles, examiner decisions, signed simulation bundles, a loopback studio,
-and a simulated flagship. High-voltage actuation stays refused. DMF hardware
-validation is outstanding. The Rust verifier was not re-run in the authoring
-environment because the Rust toolchain was not installed.
+The candidate adds a finite transition planner, certificate replay, a host
+runtime, reference profiles, examiner recovery, signed simulation bundles, a
+loopback studio, and a simulated flagship. It also adds execution-record
+checks, external authorization separate from structural consistency, an
+independent Rust verifier and backend, evidence citations, declared
+laboratories, a bounded recovery-design search, Ed25519 and ML-DSA-44
+profiles, and RSA RFC 3161 verification.
+
+High-voltage actuation stays refused. DMF hardware validation is outstanding.
+A verified RFC 3161 token is a time claim, not a hardware root. ML-DSA-44 is
+available through the installed `cryptography` package; the Rust verifier does
+not check that profile. This candidate is not a published release. Do not
+merge it to main or move the `v1.0.0a2` tag without author review.
 
 ## Build
 
