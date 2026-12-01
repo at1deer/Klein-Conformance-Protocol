@@ -30,6 +30,7 @@ MAX_ACTIONS = 64
 
 Name = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_.:-]{1,64}$")]
 Controller = Literal["primary", "examiner"]
+DisclosedChannel = Literal["examiner_observation", "controller_observation", "action_trace"]
 Realization = Literal["none", "simulated", "emulated", "hardware_unvalidated"]
 PlanStatus = Literal[
     "feasible",
@@ -135,6 +136,10 @@ class Invariant(_Strict):
     forbidden_tags: list[Name] = Field(default_factory=list)
 
 
+def _default_channels() -> list[DisclosedChannel]:
+    return ["examiner_observation"]
+
+
 class ExaminerInterface(_Strict):
     examiner_id: Name
     actions: Annotated[list[Name], Field(min_length=1, max_length=MAX_ACTIONS)]
@@ -145,6 +150,7 @@ class ExaminerInterface(_Strict):
     budget: dict[Name, int]
     deadline: Annotated[int, Field(ge=1, le=32)]
     post_success_actions: list[Name] = Field(default_factory=list)
+    disclosed_channels: list[DisclosedChannel] = Field(default_factory=_default_channels)
 
     @field_validator("budget")
     @classmethod
@@ -152,6 +158,15 @@ class ExaminerInterface(_Strict):
         if not value:
             raise ValueError("examiner budget must name at least one resource")
         return _nonneg_map(value, "examiner.budget")
+
+    @field_validator("disclosed_channels")
+    @classmethod
+    def _channels(cls, value: list[str]) -> list[str]:
+        if len(set(value)) != len(value):
+            raise ValueError("disclosed channels must be unique")
+        if "examiner_observation" not in value:
+            raise ValueError("the examiner observation is always part of its transcript")
+        return value
 
 
 class RelapseSpec(_Strict):
@@ -363,6 +378,9 @@ class PolicyNode(_Strict):
 class ExaminerCase(_Strict):
     terminal_belief: list[str]
     examiner_observation: Name
+    information: list[Annotated[str, StringConstraints(min_length=1, max_length=256)]] = Field(
+        default_factory=list
+    )
     status: Literal["feasible", "infeasible", "ambiguous"]
     policy: PolicyNode | None = None
     remaining_worst: dict[Name, int] = Field(default_factory=dict)

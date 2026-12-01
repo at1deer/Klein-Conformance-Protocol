@@ -26,7 +26,7 @@ The research worktree at `D:\Klein-Conformance-Protocol-main` was not reset.
 - Kinematic DMF occupancy scenario, a mechanical rail, and a discrete probe.
   DMF hardware targets other than `emulator:` stay disarmed. Physical
   validation is outstanding.
-- Examiner decision from one disclosed symbol.
+- Examiner decision from its declared transcript. Recovery cases are information sets across every compatible primary history. Controller observations and action traces count only when the examiner interface discloses them. See `docs/NIGHT_SHIFT_LEDGER.md`.
 - Platform bundles with external trust policy, Ed25519 signatures, and
   rejection of bundled trust and of algorithm `none`.
 - Signed external timestamp tokens and software-measurement statements.

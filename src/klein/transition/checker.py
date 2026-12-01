@@ -15,10 +15,10 @@ from klein.transition.dynamics import (
     budget_dict,
     budget_tuple,
     initial_worlds,
-    partition_examiner,
     subtract,
     worst,
 )
+from klein.transition.information import group_histories, protection_holds, relapsed_sets
 from klein.transition.model import (
     PolicyNode,
     TransitionCertificate,
@@ -66,7 +66,7 @@ def replay_certificate(contract: TransitionContract, certificate: TransitionCert
             raise _ReplayError("preparation_budget")
         if certificate.reserve.preparation != dict(sorted(contract.preparation_cost.items())):
             raise _ReplayError("preparation_hidden")
-        leaves, terminals, remaining = _walk(
+        leaves, traced, remaining = _walk(
             contract,
             certificate.policy,
             initial_worlds(contract),
@@ -78,11 +78,11 @@ def replay_certificate(contract: TransitionContract, certificate: TransitionCert
             raise _ReplayError("witness_count")
         if budget_dict(order, remaining) != certificate.reserve.primary_remaining_worst:
             raise _ReplayError("reserve_mismatch")
-        protection = "preserved" if _protection_ok(contract, terminals) else "violated"
+        protection = "preserved" if protection_holds(contract, traced) else "violated"
         if protection != certificate.protection_status:
             raise _ReplayError("protection_mismatch")
         _check_status(contract, certificate, protection)
-        _check_examiner(contract, certificate, terminals)
+        _check_examiner(contract, certificate, traced)
         _check_second(contract, certificate)
         _check_depletion(contract, certificate)
     except _ReplayError as exc:
@@ -97,14 +97,15 @@ def _walk(
     budget: tuple[int, ...],
     steps: int,
     controller: str,
-) -> tuple[int, list[frozenset[World]], tuple[int, ...]]:
+    trace: tuple[str, ...] = (),
+) -> tuple[int, list[tuple[frozenset[World], tuple[str, ...]]], tuple[int, ...]]:
     if belief_keys(worlds) != list(policy.belief):
         raise _ReplayError("belief_mismatch")
     deadline = contract.deadline if controller == "primary" else _examiner_deadline(contract)
     if policy.terminal:
         if steps > deadline or not _goal(contract, worlds, controller):
             raise _ReplayError("goal_missed")
-        return 1, [worlds], budget
+        return 1, [(worlds, trace)], budget
     if steps >= deadline or policy.action is None or policy.controller != controller:
         raise _ReplayError("policy_shape")
     action = contract.action_map().get(policy.action)
@@ -118,21 +119,22 @@ def _walk(
     if paid is None:
         raise _ReplayError("budget_exceeded")
     leaves = 0
-    terminals: list[frozenset[World]] = []
+    traced: list[tuple[frozenset[World], tuple[str, ...]]] = []
     child_budgets: list[tuple[int, ...]] = []
     for observation in sorted(branches):
-        child_leaves, child_terminals, child_budget = _walk(
+        child_leaves, child_traced, child_budget = _walk(
             contract,
             policy.branches[observation],
             branches[observation],
             paid,
             steps + 1,
             controller,
+            trace + (policy.action,),
         )
         leaves += child_leaves
-        terminals.extend(child_terminals)
+        traced.extend(child_traced)
         child_budgets.append(child_budget)
-    return leaves, terminals, worst(order, child_budgets)
+    return leaves, traced, worst(order, child_budgets)
 
 
 def _goal(contract: TransitionContract, worlds: frozenset[World], controller: str) -> bool:
@@ -148,24 +150,6 @@ def _examiner_deadline(contract: TransitionContract) -> int:
     if contract.examiner is None:
         raise _ReplayError("missing_examiner")
     return contract.examiner.deadline
-
-
-def _protection_ok(contract: TransitionContract, groups: list[frozenset[World]]) -> bool:
-    if not contract.protected_distinctions:
-        return True
-    states = contract.state_map()
-    for group in groups:
-        present = {state for state, _disabled in group}
-        for left, right in contract.protected_distinctions:
-            if left not in present or right not in present:
-                continue
-            if contract.protection_stage == "terminal":
-                same = states[left].controller_observation == states[right].controller_observation
-            else:
-                same = states[left].examiner_observation == states[right].examiner_observation
-            if same:
-                return False
-    return True
 
 
 def _check_status(contract: TransitionContract, certificate: TransitionCertificate, protection: str) -> None:
@@ -187,19 +171,19 @@ def _check_status(contract: TransitionContract, certificate: TransitionCertifica
 def _check_examiner(
     contract: TransitionContract,
     certificate: TransitionCertificate,
-    terminals: list[frozenset[World]],
+    traced: list[tuple[frozenset[World], tuple[str, ...]]],
 ) -> None:
     if contract.examiner is None:
         if certificate.examiner_status != "not_required" or certificate.examiner_cases:
             raise _ReplayError("examiner_unexpected")
         return
     expected = sorted(
-        (tuple(belief_keys(group)), observation)
-        for terminal in terminals
-        for observation, group in partition_examiner(contract, terminal).items()
+        (tuple(belief_keys(worlds)), observation, tuple(information))
+        for observation, information, worlds in group_histories(contract, traced)
     )
     listed = sorted(
-        (tuple(case.terminal_belief), case.examiner_observation) for case in certificate.examiner_cases
+        (tuple(case.terminal_belief), case.examiner_observation, tuple(case.information))
+        for case in certificate.examiner_cases
     )
     if expected != listed:
         raise _ReplayError("examiner_view_mismatch")
@@ -229,6 +213,16 @@ def _check_second(contract: TransitionContract, certificate: TransitionCertifica
         return
     if certificate.second_recovery_status == "feasible" and not certificate.second_recovery_cases:
         raise _ReplayError("second_recovery_witness_missing")
+    expected = sorted(
+        (observation, tuple(information), tuple(belief_keys(worlds)))
+        for observation, information, worlds in relapsed_sets(contract, certificate.examiner_cases)
+    )
+    listed = sorted(
+        (case.examiner_observation, tuple(case.information), tuple(case.terminal_belief))
+        for case in certificate.second_recovery_cases
+    )
+    if expected != listed:
+        raise _ReplayError("second_recovery_view_mismatch")
     order = contract.examiner_resource_order()
     purse = budget_tuple(order, certificate.reserve.examiner_after_recovery_worst)
     for case in certificate.second_recovery_cases:

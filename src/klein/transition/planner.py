@@ -20,6 +20,12 @@ from klein.transition.dynamics import (
     subtract,
     worst,
 )
+from klein.transition.information import (
+    group_histories,
+    policy_terminals,
+    protection_holds,
+    relapsed_sets,
+)
 from klein.transition.model import (
     ExaminerCase,
     PolicyNode,
@@ -27,8 +33,28 @@ from klein.transition.model import (
     TransitionCertificate,
     TransitionContract,
     belief_keys,
-    parse_world_key,
 )
+
+CaseStatus = Literal["feasible", "infeasible", "ambiguous"]
+ExamStatus = Literal["not_required", "feasible", "infeasible", "ambiguous", "not_evaluated"]
+SecondStatus = Literal["not_applicable", "feasible", "infeasible", "ambiguous"]
+ProtectStatus = Literal["preserved", "violated", "not_applicable"]
+StopReason = Literal[
+    "found",
+    "exhausted",
+    "belief_limit",
+    "expansion_limit",
+    "time_limit",
+    "deadline_exhausted",
+]
+_STOP_REASONS: dict[str, StopReason] = {
+    "found": "found",
+    "exhausted": "exhausted",
+    "belief_limit": "belief_limit",
+    "expansion_limit": "expansion_limit",
+    "time_limit": "time_limit",
+    "deadline_exhausted": "deadline_exhausted",
+}
 
 Controller = Literal["primary", "examiner"]
 
@@ -207,11 +233,11 @@ def _examiner_status(
     worlds: frozenset[World],
     meter: Meter,
     memo: Memo,
-) -> tuple[str, list[ExaminerCase]]:
+) -> tuple[ExamStatus, list[ExaminerCase]]:
     if contract.examiner is None:
         return "not_required", []
     cases: list[ExaminerCase] = []
-    overall = "feasible"
+    overall: CaseStatus = "feasible"
     initial = budget_tuple(contract.examiner_resource_order(), contract.examiner.budget)
     for observation, group in sorted(partition_examiner(contract, worlds).items()):
         policy = _search(contract, group, initial, 0, "examiner", meter, memo)
@@ -226,7 +252,7 @@ def _examiner_status(
             ExaminerCase(
                 terminal_belief=belief_keys(group),
                 examiner_observation=observation,
-                status=status if status in {"feasible", "infeasible", "ambiguous"} else "infeasible",
+                status=status,
                 policy=policy,
                 remaining_worst=remaining,
                 singleton_feasible=singleton,
@@ -246,7 +272,7 @@ def _classify(
     policy: PolicyNode | None,
     meter: Meter,
     memo: Memo,
-) -> tuple[str, bool]:
+) -> tuple[CaseStatus, bool]:
     if policy is not None:
         return "feasible", True
     singleton = True
@@ -284,28 +310,6 @@ def _remaining(
     return worst(order, child_budgets or [paid])
 
 
-def _terminals(
-    contract: TransitionContract,
-    policy: PolicyNode,
-    worlds: frozenset[World],
-    budget: tuple[int, ...],
-) -> list[frozenset[World]]:
-    if policy.terminal:
-        return [worlds]
-    branches = apply_action(contract, worlds, policy.action or "")
-    if branches is None or policy.action is None:
-        return []
-    paid = subtract(contract.resource_order(), budget, contract.action_map()[policy.action].cost)
-    if paid is None:
-        return []
-    found: list[frozenset[World]] = []
-    for observation, group in sorted(branches.items()):
-        child = policy.branches.get(observation)
-        if child is not None:
-            found.extend(_terminals(contract, child, group, paid))
-    return found
-
-
 def _certificate(
     contract: TransitionContract,
     meter: Meter,
@@ -319,10 +323,10 @@ def _certificate(
     examiner_order = contract.examiner_resource_order()
     prepared_budget = prepared if prepared is not None else budget_tuple(order, contract.budget)
     examiner_cases: list[ExaminerCase] = []
-    examiner_status = "not_required" if contract.examiner is None else "not_evaluated"
-    second = "not_applicable"
+    examiner_status: ExamStatus = "not_required" if contract.examiner is None else "not_evaluated"
+    second: SecondStatus = "not_applicable"
     second_cases: list[ExaminerCase] = []
-    protection = "not_applicable"
+    protection: ProtectStatus = "not_applicable"
     leaves = 0
     primary_remaining = prepared_budget
     after_recovery: tuple[int, ...] = budget_tuple(examiner_order, contract.examiner.budget) if contract.examiner else ()
@@ -330,29 +334,45 @@ def _certificate(
     if policy is not None:
         leaves = _leaves(policy)
         primary_remaining = _remaining(contract, policy, initial_worlds(contract), prepared_budget, "primary")
-        groups = _terminals(contract, policy, initial_worlds(contract), prepared_budget)
-        protection = "preserved" if _protection_ok(contract, groups) else "violated"
+        traced = policy_terminals(contract, policy, initial_worlds(contract))
+        protection = "preserved" if protection_holds(contract, traced) else "violated"
         if contract.examiner is not None:
-            merged_status = "feasible"
+            merged_status: CaseStatus = "feasible"
             collected: list[ExaminerCase] = []
             recovery_budgets: list[tuple[int, ...]] = []
             memo: Memo = {}
-            for group in groups:
-                status, cases = _examiner_status(contract, group, meter, memo)
-                collected.extend(cases)
+            initial = budget_tuple(examiner_order, contract.examiner.budget)
+            for observation, information, group in group_histories(contract, traced):
+                policy_case = _search(contract, group, initial, 0, "examiner", meter, memo)
+                status, singleton = _classify(contract, group, initial, policy_case, meter, memo)
+                remaining = budget_dict(examiner_order, initial)
+                if policy_case is not None:
+                    remaining = budget_dict(
+                        examiner_order,
+                        _remaining(contract, policy_case, group, initial, "examiner"),
+                    )
+                    recovery_budgets.append(budget_tuple(examiner_order, remaining))
                 if status == "infeasible":
                     merged_status = "infeasible"
                 elif status == "ambiguous" and merged_status != "infeasible":
                     merged_status = "ambiguous"
-                for case in cases:
-                    if case.policy is not None:
-                        recovery_budgets.append(budget_tuple(examiner_order, case.remaining_worst))
+                collected.append(
+                    ExaminerCase(
+                        terminal_belief=belief_keys(group),
+                        examiner_observation=observation,
+                        information=information,
+                        status=status,
+                        policy=policy_case,
+                        remaining_worst=remaining,
+                        singleton_feasible=singleton,
+                    )
+                )
             examiner_cases = collected
             examiner_status = merged_status
             if recovery_budgets:
                 after_recovery = worst(examiner_order, recovery_budgets)
             second, after_second, second_cases = _second_recovery(contract, examiner_cases, after_recovery, meter)
-    status = _overall_status(contract, policy, examiner_status, protection)
+    plan_status = _overall_status(contract, policy, examiner_status, protection)
     depleted = [
         name
         for name, amount in budget_dict(examiner_order, after_recovery).items()
@@ -374,31 +394,18 @@ def _certificate(
         jurisdiction="PLANNING_MODEL",
         physical_execution_proved=False,
         contract_digest=contract.digest(),
-        status=status,
+        status=plan_status,
         optimality="feasible_not_optimal" if policy is not None else "not_applicable",
         search_complete=complete,
         explored_beliefs=len(meter.beliefs),
         expansions=meter.expansions,
-        termination_reason=reason if reason in {
-            "found",
-            "exhausted",
-            "belief_limit",
-            "expansion_limit",
-            "time_limit",
-            "deadline_exhausted",
-        } else "exhausted",
+        termination_reason=_stop_reason(reason),
         policy=policy,
-        examiner_status=examiner_status if examiner_status in {
-            "not_required",
-            "feasible",
-            "infeasible",
-            "ambiguous",
-            "not_evaluated",
-        } else "not_evaluated",
+        examiner_status=examiner_status,
         examiner_cases=examiner_cases,
         second_recovery_cases=second_cases,
-        second_recovery_status=second if second in {"not_applicable", "feasible", "infeasible", "ambiguous"} else "infeasible",
-        protection_status=protection if protection in {"preserved", "violated", "not_applicable"} else "not_applicable",
+        second_recovery_status=second,
+        protection_status=protection,
         reserve=reserve,
         witness_leaves=leaves,
         infeasibility_independently_proved=False,
@@ -410,53 +417,40 @@ def _second_recovery(
     cases: list[ExaminerCase],
     remaining: tuple[int, ...],
     meter: Meter,
-) -> tuple[str, tuple[int, ...] | None, list[ExaminerCase]]:
+) -> tuple[SecondStatus, tuple[int, ...] | None, list[ExaminerCase]]:
     if contract.examiner is None or not contract.relapse.enabled:
         return "not_applicable", None, []
     if any(case.status != "feasible" or case.policy is None for case in cases):
         return "not_applicable", None, []
     memo: Memo = {}
-    overall = "feasible"
+    overall: CaseStatus = "feasible"
     budgets: list[tuple[int, ...]] = []
     second_cases: list[ExaminerCase] = []
     order = contract.examiner_resource_order()
-    initial = budget_tuple(order, contract.examiner.budget)
-    for case in cases:
-        if case.policy is None:
-            continue
-        worlds = frozenset(parse_encoded(case.terminal_belief))
-        terminals = _examiner_terminals(contract, case.policy, worlds, initial)
-        for terminal in terminals:
-            relapsed = frozenset(
-                (contract.relapse.transitions.get(state, state), disabled) for state, disabled in terminal
+    for observation, information, group in relapsed_sets(contract, cases):
+        policy = _search(contract, group, remaining, 0, "examiner", meter, memo)
+        status, singleton = _classify(contract, group, remaining, policy, meter, memo)
+        if status == "infeasible":
+            overall = "infeasible"
+        elif status == "ambiguous" and overall != "infeasible":
+            overall = "ambiguous"
+        spent = remaining
+        if policy is not None:
+            spent = _remaining(contract, policy, group, remaining, "examiner")
+            budgets.append(spent)
+        second_cases.append(
+            ExaminerCase(
+                terminal_belief=belief_keys(group),
+                examiner_observation=observation,
+                information=information,
+                status=status,
+                policy=policy,
+                remaining_worst=budget_dict(order, spent),
+                singleton_feasible=singleton,
             )
-            for observation, group in sorted(partition_examiner(contract, relapsed).items()):
-                policy = _search(contract, group, remaining, 0, "examiner", meter, memo)
-                status, singleton = _classify(contract, group, remaining, policy, meter, memo)
-                if status == "infeasible":
-                    overall = "infeasible"
-                elif status == "ambiguous" and overall != "infeasible":
-                    overall = "ambiguous"
-                spent = remaining
-                if policy is not None:
-                    spent = _remaining(contract, policy, group, remaining, "examiner")
-                    budgets.append(spent)
-                second_cases.append(
-                    ExaminerCase(
-                        terminal_belief=belief_keys(group),
-                        examiner_observation=observation,
-                        status=status if status in {"feasible", "infeasible", "ambiguous"} else "infeasible",
-                        policy=policy,
-                        remaining_worst=budget_dict(order, spent),
-                        singleton_feasible=singleton,
-                    )
-                )
+        )
     after = worst(order, budgets) if budgets else remaining
     return overall, after, second_cases
-
-
-def parse_encoded(encoded: list[str]) -> set[World]:
-    return {parse_world_key(key) for key in encoded}
 
 
 def _limit_certificate(
@@ -487,7 +481,7 @@ def _limit_certificate(
         search_complete=False,
         explored_beliefs=len(meter.beliefs),
         expansions=meter.expansions,
-        termination_reason=reason if reason in {"belief_limit", "expansion_limit", "time_limit"} else "expansion_limit",
+        termination_reason=_stop_reason(reason),
         examiner_status="not_evaluated",
         second_recovery_status="not_applicable",
         protection_status="not_applicable",
@@ -497,32 +491,14 @@ def _limit_certificate(
     )
 
 
-def _examiner_terminals(
-    contract: TransitionContract,
-    policy: PolicyNode,
-    worlds: frozenset[World],
-    budget: tuple[int, ...],
-) -> list[frozenset[World]]:
-    if policy.terminal:
-        return [worlds]
-    branches = apply_action(contract, worlds, policy.action or "")
-    if branches is None or policy.action is None:
-        return []
-    paid = subtract(contract.examiner_resource_order(), budget, contract.action_map()[policy.action].cost)
-    if paid is None:
-        return []
-    found: list[frozenset[World]] = []
-    for observation, group in branches.items():
-        child = policy.branches.get(observation)
-        if child is not None:
-            found.extend(_examiner_terminals(contract, child, group, paid))
-    return found
-
-
 def _leaves(policy: PolicyNode) -> int:
     if policy.terminal:
         return 1
     return sum(_leaves(child) for child in policy.branches.values())
+
+
+def _stop_reason(reason: str) -> StopReason:
+    return _STOP_REASONS.get(reason, "exhausted")
 
 
 def _overall_status(
@@ -530,11 +506,9 @@ def _overall_status(
     policy: PolicyNode | None,
     examiner_status: str,
     protection: str,
-) -> str:
+) -> Literal["feasible", "infeasible", "ambiguous", "feasible_recovery_infeasible"]:
     if policy is None:
         return "infeasible"
-    if contract.recovery_requirement == "required":
-        return "feasible"
     if protection == "violated" or examiner_status == "ambiguous":
         return "ambiguous"
     if examiner_status == "infeasible":
