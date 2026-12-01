@@ -68,6 +68,8 @@ artifact source.
 Status: COMPLETE on `development/first-contact`. The sealed release branch
 does not contain this work.
 
+Commit: `0ae4d92d0491492c26d58888a39df0e704ba836b`
+
 `klein.first-contact.physical.v1` is separate from the rehearsal importer.
 `examples/first_contact/` still verifies as `not_run`.
 
