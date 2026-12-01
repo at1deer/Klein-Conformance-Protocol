@@ -69,6 +69,31 @@ Limitations:
 
 Next action: DAY-003, make the Rust verifier consume the same portable artifacts and reject the same forged certificates.
 
-## DAY-003 through DAY-019
+## DAY-003 — Rust journal lines reject duplicate JSON keys
+
+Status: PARTIAL
+
+Commit: recorded after this checkpoint is created.
+
+Implementation:
+
+- The Rust platform journal parser no longer uses `serde_json`'s last-key-wins behavior for a journal line.
+- `parse_strict_json` scans each line and rejects a repeated object key, including a key nested in `payload`, before the value is accepted.
+- Distinct keys still parse. The locked Rust suite passed: 11 library tests and 13 cross-language tests.
+
+Tests:
+
+- `verifiers/rust` `platform::strict_json_tests`
+- `cargo test --locked`
+
+Limitations:
+
+- The Rust verifier still checks the fixture tasks from NIGHT-008. It does not yet replay a full platform bundle, certificate, or examiner journal on its own.
+- Duplicate-key rejection is covered by the Rust unit test. A shared Python/Rust mutation corpus for forged policies is not in place yet.
+- This is not a claim that the two verifiers agree on every supported verdict.
+
+Next action: feed the same contract, certificate, journal, and forged policy to both verifiers, and make the Rust checker reconstruct the policy instead of trusting fixture fields.
+
+## DAY-004 through DAY-019
 
 Status: NOT STARTED

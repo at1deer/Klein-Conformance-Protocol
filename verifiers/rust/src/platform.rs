@@ -781,7 +781,7 @@ fn parse_journal(text: &str) -> Result<Vec<Value>, ()> {
         if line.trim().is_empty() {
             continue;
         }
-        let value: Value = serde_json::from_str(line).map_err(|_| ())?;
+        let value = parse_strict_json(line)?;
         if !value.get("kind").is_some_and(Value::is_string)
             || !value.get("payload").is_some_and(Value::is_object)
         {
@@ -1194,6 +1194,159 @@ fn string_set(value: Option<&Value>) -> BTreeSet<String> {
         .collect()
 }
 
+fn parse_strict_json(input: &str) -> Result<Value, ()> {
+    let mut scanner = JsonScanner { bytes: input.as_bytes(), index: 0 };
+    scanner.parse_value()?;
+    scanner.skip_ws();
+    if scanner.index != scanner.bytes.len() {
+        return Err(());
+    }
+    serde_json::from_str(input).map_err(|_| ())
+}
+
+struct JsonScanner<'a> {
+    bytes: &'a [u8],
+    index: usize,
+}
+
+impl JsonScanner<'_> {
+    fn parse_value(&mut self) -> Result<(), ()> {
+        self.skip_ws();
+        match self.peek() {
+            Some(b'{') => self.parse_object(),
+            Some(b'[') => self.parse_array(),
+            Some(b'"') => {
+                self.parse_string()?;
+                Ok(())
+            }
+            Some(b't' | b'f' | b'n' | b'-' | b'0'..=b'9') => self.skip_atom(),
+            _ => Err(()),
+        }
+    }
+
+    fn parse_object(&mut self) -> Result<(), ()> {
+        self.bump()?;
+        let mut keys = BTreeSet::new();
+        self.skip_ws();
+        if self.peek() == Some(b'}') {
+            self.bump()?;
+            return Ok(());
+        }
+        loop {
+            self.skip_ws();
+            let key = self.parse_string()?;
+            if !keys.insert(key) {
+                return Err(());
+            }
+            self.skip_ws();
+            if self.bump()? != b':' {
+                return Err(());
+            }
+            self.parse_value()?;
+            self.skip_ws();
+            match self.bump()? {
+                b',' => continue,
+                b'}' => return Ok(()),
+                _ => return Err(()),
+            }
+        }
+    }
+
+    fn parse_array(&mut self) -> Result<(), ()> {
+        self.bump()?;
+        self.skip_ws();
+        if self.peek() == Some(b']') {
+            self.bump()?;
+            return Ok(());
+        }
+        loop {
+            self.parse_value()?;
+            self.skip_ws();
+            match self.bump()? {
+                b',' => continue,
+                b']' => return Ok(()),
+                _ => return Err(()),
+            }
+        }
+    }
+
+    fn parse_string(&mut self) -> Result<String, ()> {
+        if self.bump()? != b'"' {
+            return Err(());
+        }
+        let mut out = String::new();
+        while let Some(byte) = self.peek() {
+            self.index += 1;
+            match byte {
+                b'"' => return Ok(out),
+                b'\\' => {
+                    let escaped = self.bump()?;
+                    out.push(match escaped {
+                        b'"' | b'\\' | b'/' => escaped as char,
+                        b'b' => '\u{0008}',
+                        b'f' => '\u{000c}',
+                        b'n' => '\n',
+                        b'r' => '\r',
+                        b't' => '\t',
+                        b'u' => self.read_unicode_escape()?,
+                        _ => return Err(()),
+                    });
+                }
+                byte if byte < 0x20 => return Err(()),
+                byte if byte < 0x80 => out.push(byte as char),
+                _ => {
+                    self.index -= 1;
+                    let rest = std::str::from_utf8(&self.bytes[self.index..]).map_err(|_| ())?;
+                    let ch = rest.chars().next().ok_or(())?;
+                    self.index += ch.len_utf8();
+                    out.push(ch);
+                }
+            }
+        }
+        Err(())
+    }
+
+    fn read_unicode_escape(&mut self) -> Result<char, ()> {
+        let mut hex = String::new();
+        for _ in 0..4 {
+            hex.push(self.bump()? as char);
+        }
+        let code = u32::from_str_radix(&hex, 16).map_err(|_| ())?;
+        char::from_u32(code).ok_or(())
+    }
+
+    fn skip_atom(&mut self) -> Result<(), ()> {
+        while let Some(byte) = self.peek() {
+            if byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'-' | b'.' | b'e' | b'E') {
+                self.index += 1;
+            } else {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    fn skip_ws(&mut self) {
+        while let Some(byte) = self.peek() {
+            if byte.is_ascii_whitespace() {
+                self.index += 1;
+            } else {
+                break;
+            }
+        }
+    }
+
+    fn peek(&self) -> Option<u8> {
+        self.bytes.get(self.index).copied()
+    }
+
+    fn bump(&mut self) -> Result<u8, ()> {
+        let byte = self.peek().ok_or(())?;
+        self.index += 1;
+        Ok(byte)
+    }
+}
+
 fn int_map(value: Option<&Value>) -> BTreeMap<String, i64> {
     value
         .and_then(Value::as_object)
@@ -1201,4 +1354,21 @@ fn int_map(value: Option<&Value>) -> BTreeMap<String, i64> {
         .flatten()
         .filter_map(|(key, item)| item.as_i64().map(|number| (key.clone(), number)))
         .collect()
+}
+
+#[cfg(test)]
+mod strict_json_tests {
+    use super::parse_strict_json;
+
+    #[test]
+    fn duplicate_object_keys_are_rejected() {
+        assert!(parse_strict_json(r#"{"kind":"hello","kind":"again"}"#).is_err());
+        assert!(parse_strict_json(r#"{"kind":"hello","payload":{"a":1,"a":2}}"#).is_err());
+    }
+
+    #[test]
+    fn a_nested_object_with_distinct_keys_parses() {
+        let value = parse_strict_json(r#"{"kind":"hello","payload":{"a":1}}"#).unwrap();
+        assert_eq!(value["kind"], "hello");
+    }
 }
