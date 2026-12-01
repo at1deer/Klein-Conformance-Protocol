@@ -1,23 +1,24 @@
-KCP 1.0.0a3 qualification checksums
+KCP 1.0.0a3 handoff checksums
 
 These SHA-256 values describe local build products of commit
-a2c753c1e8d958817f515d697f8b19a7dd109ed6.
-They are not inside those archives. This is not a published release.
+8a61a50abfdbbdc87660b67ac0fb09a023221f35.
+They are not inside those archives. The products are in dist/release/ on the
+build machine and are not committed. This is not a published release.
 The Windows installer is not code-signed.
 Do not move the v1.0.0a2 tag.
 
-ed07cce4281668e61d9b685b965fcb3a7edcdd34f6db9b5825d5a57f03097937  dependency-inventory.txt
-f22b639554a8664aff8ff28634008e59ec1a6245fe80034f3bf8327d159abd3b  kcp-conformance-kit-1.0.0a3.zip
-917ef8792902f7c7b33aaad85fcc2b502264f4b94d2f530ab97a110b9f423f78  kcp-sdk-examples-1.0.0a3.zip
-00f1f6e352b48ddf6254f23652469dadbbe6d8b67ee8f07558e06bdb6c8516b1  klein-verifier-rs.exe
-c98a21655c067d5e1dab4d40c29882e23cfc5bbf7ed54a1ddd81a5870583363a  KleinStudio-1.0.0a3-setup.exe
-1a47e1e47803448cca583ee64b958916791bc926ffa36b07085349874dc57065  klein_protocol-1.0.0a3-py3-none-any.whl
-4655f0e312b78447fcdc3bed854106ad6f21ca671297f764d1e2550562a950aa  klein_protocol-1.0.0a3.tar.gz
+The previous contents of this file described commit a2c753c1e8d958817f515d697f8b19a7dd109ed6.
+Those values are superseded and remain in git history.
+docs/A3_CANDIDATE_CHECKSUMS.txt remains a pointer away from the older 970d6e7 values.
 
-Built by packaging/release/assemble.ps1 into dist/release/.
-The wheel was installed into a clean Python 3.12 virtual environment outside
-this repository, and `klein demo` completed with physical_execution_proved=false.
-The unsigned installer was installed to a temporary directory, ran the same
-demonstration from its embedded interpreter, and was then uninstalled.
-A second demonstration into an existing output directory is refused and leaves
-the execution journal in place.
+d5b6e2e8a599c91dcdd2555a7b18ee1746b8a9e15ace4940cae7fd4ccf5ea0ff  dependency-inventory.txt
+b58e10509e2a13054ce2330b20e257311ac9be8064e3e1e3a9ad9806218b01ca  kcp-conformance-kit-1.0.0a3.zip
+6cceae3a882e711c8a3d0f02a28698e8865d5166e29d4cc313dc32c88ce9d124  kcp-sdk-examples-1.0.0a3.zip
+00f1f6e352b48ddf6254f23652469dadbbe6d8b67ee8f07558e06bdb6c8516b1  klein-verifier-rs.exe
+34f8f6d60ac6067253417cb578e510edcc9a4e608b56ec5b0b113f6a1190a682  KleinStudio-1.0.0a3-setup.exe
+692c415db848a12fe250f12942742f760bba9f4e257af9e5d7993590ead80aa4  klein_protocol-1.0.0a3-py3-none-any.whl
+b8b86bdcc55e84a8adfbf49d4eb38c05bdabea791ee103431ef78d2c39ee56ea  klein_protocol-1.0.0a3.tar.gz
+
+The wheel and the unsigned installer were each installed outside this
+repository. `klein demo` printed physical_execution_proved=false. The
+installer was then uninstalled.

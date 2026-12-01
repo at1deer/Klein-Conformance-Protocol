@@ -131,3 +131,19 @@ The five blanks correspond to a disconnected controller, separate pulse and orie
 The pour is gravity-fed from a raised container through a manual clip. No mains pump and no mains voltage. No board is flashed.
 
 Next action: LP-006, release handoff.
+
+## LP-006 — Release handoff
+
+Status: PREPARED. Not merged. Not published.
+
+Artifact source: `8a61a50abfdbbdc87660b67ac0fb09a023221f35`
+
+Handoff: `docs/RELEASE_1.0.0a3_HANDOFF.md`
+
+Checksums: `docs/RELEASE_1.0.0a3_CHECKSUMS.txt`
+
+Full conformance on that source: 606 passed, 5 skipped. The skips are the smoke vectors. The wheel and the unsigned installer ran `klein demo` outside the repository and reported `physical_execution_proved=false`.
+
+The publication commands are written in the handoff and were not executed. `v1.0.0a2` was not moved.
+
+Launchpad stops here. The author decides whether to merge pull request 1 and whether to publish.
