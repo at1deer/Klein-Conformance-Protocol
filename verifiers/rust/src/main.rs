@@ -5,6 +5,7 @@ use klein_verifier_rs::bundle::{
     verification_summary, verify_bundle_result_with_options, VerifyOptions,
 };
 use klein_verifier_rs::fixtures::verify_fixtures;
+use klein_verifier_rs::platform::verify_platform_fixture;
 
 #[derive(Parser)]
 #[command(name = "klein-verifier-rs")]
@@ -20,6 +21,9 @@ enum Command {
         fixture_index: PathBuf,
         #[arg(long)]
         json: bool,
+    },
+    VerifyPlatform {
+        fixture: PathBuf,
     },
     VerifyBundle {
         bundle: PathBuf,
@@ -62,6 +66,14 @@ fn main() -> anyhow::Result<()> {
             if summary.failed > 0 {
                 anyhow::bail!("fixture verification failed");
             }
+        }
+        Command::VerifyPlatform { fixture } => {
+            let text = std::fs::read_to_string(&fixture)?;
+            let value: serde_json::Value = serde_json::from_str(&text)?;
+            println!(
+                "{}",
+                serde_json::to_string(&verify_platform_fixture(&value))?
+            );
         }
         Command::VerifyBundle {
             bundle,

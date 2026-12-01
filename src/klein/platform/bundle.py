@@ -223,7 +223,7 @@ def verify_platform_bundle(path: Path, trust_policy: dict[str, Any] | None) -> d
         return _result(False, stages, str(exc)[:200], authorization="rejected")
     stages["signature"] = "pass"
     stages["claimed_verdict"] = "ignored"
-    authorized, authorization = _authorize(trust_policy, signature, stages)
+    authorized, authorization = authorize_external(trust_policy, signature, stages)
     stages["trust"] = "authorized" if authorized else "rejected"
     reason = "verified" if authorized else "record_consistent_authorization_rejected"
     return _result(
@@ -283,10 +283,23 @@ def _parse_member(payload: bytes) -> Any:
     return value
 
 
+def authorize_external(
+    policy: dict[str, Any],
+    signature: dict[str, Any],
+    stages: dict[str, str],
+    *,
+    now: datetime | None = None,
+) -> tuple[bool, str]:
+    """Decide authorization without treating a valid signature as trust."""
+
+    return _authorize(policy, signature, stages, now or datetime.now(timezone.utc))
+
+
 def _authorize(
     policy: dict[str, Any],
     signature: dict[str, Any],
     stages: dict[str, str],
+    now: datetime | None = None,
 ) -> tuple[bool, str]:
     """A mathematically valid signature is not authorization."""
 
@@ -295,7 +308,7 @@ def _authorize(
     key_id = signature.get("key_id")
     if _revoked(policy, key_id):
         return False, "key_revoked"
-    lifecycle = _lifecycle(policy, key_id)
+    lifecycle = _lifecycle(policy, key_id, now or datetime.now(timezone.utc))
     if lifecycle is not None:
         return False, lifecycle
     required = policy.get("required_stages")
@@ -314,8 +327,7 @@ def _revoked(policy: dict[str, Any], key_id: Any) -> bool:
     return False
 
 
-def _lifecycle(policy: dict[str, Any], key_id: Any) -> str | None:
-    now = datetime.now(timezone.utc)
+def _lifecycle(policy: dict[str, Any], key_id: Any, now: datetime) -> str | None:
     for item in policy.get("trusted_keys") or []:
         if not isinstance(item, dict) or item.get("key_id") != key_id:
             continue

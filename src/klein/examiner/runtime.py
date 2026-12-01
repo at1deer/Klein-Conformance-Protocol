@@ -22,6 +22,25 @@ from klein.transition.model import (
 )
 
 
+def recovery_account(
+    budget: dict[str, int],
+    predicted: dict[str, int],
+    consumed: dict[str, int],
+) -> dict[str, Any]:
+    """Separate a predicted remainder from the reserve an execution consumed."""
+
+    names = sorted(set(budget) | set(consumed) | set(predicted))
+    remaining = {name: budget.get(name, 0) - consumed.get(name, 0) for name in names}
+    depleted = sorted(
+        name for name, amount in consumed.items() if amount >= budget.get(name, 0) > 0
+    )
+    return {
+        "remaining": remaining,
+        "depleted": depleted,
+        "predicted_matches_consumed": predicted == consumed,
+    }
+
+
 class ExaminerError(RuntimeError):
     def __init__(self, message: str):
         super().__init__(message)
@@ -171,15 +190,17 @@ class ExaminerRuntime:
         }
 
     def _write_reserve(self) -> None:
+        budget = dict(self.contract.examiner.budget) if self.contract.examiner is not None else {}
+        account = recovery_account(
+            budget,
+            dict(self.certificate.reserve.examiner_after_recovery_worst),
+            dict(self.consumed),
+        )
         payload = {
             "predicted_after_recovery": dict(self.certificate.reserve.examiner_after_recovery_worst),
             "predicted_after_second": self.certificate.reserve.examiner_after_second_recovery_worst,
             "consumed": dict(sorted(self.consumed.items())),
-            "depleted": sorted(
-                name
-                for name, amount in self.consumed.items()
-                if self.contract.examiner is not None and amount >= self.contract.examiner.budget.get(name, 0) > 0
-            ),
+            "depleted": account["depleted"],
         }
         self.journal_path.with_name(self.journal_path.stem + ".reserve.json").write_text(
             json.dumps(payload, indent=2, sort_keys=True) + "\n",

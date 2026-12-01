@@ -211,6 +211,31 @@ Limitations:
 - This run covers the existing historical verifier. It does not yet verify transition certificates, execution journals, or platform bundles. That is NIGHT-008.
 - A machine with no user-level Cargo install still skips these tests. No toolchain was downloaded during this ticket.
 
-## NIGHT-008 through NIGHT-018
+## NIGHT-008 — Rust checks the platform decisions itself
+
+Status: COMPLETE WITH DECLARED SCOPE
+
+Commit: recorded after this checkpoint is created.
+
+Implementation:
+
+- `verifiers/rust/src/platform.rs` is a separate implementation of examiner information sets, relapse grouping, external authorization, recovery-reserve accounting, executable binding, and journal reconstruction.
+- It does not import or call the Python package. Unknown tasks return `unsupported` rather than a passing verdict.
+- `klein-verifier-rs verify-platform` reads one fixture and prints the verdict.
+- Python and Rust are compared on ambiguous and separated recovery contracts, producer and independent trust policies, revocation, expiry, a real execution journal, a lied resource receipt, and a digest mismatch.
+
+Tests:
+
+- `tests/test_platform_parity.py` passed.
+- Locked Cargo suite: 21 passed, with no compiler warnings from the new module.
+- Full Python suite: 534 passed, 3 skipped, on Windows/Python 3.12.
+
+Limitations:
+
+- The Rust journal walker agrees with the Python walker on the executed recovery fixture and the resource-receipt mutation. It is not yet a second implementation of every historical `.kcprun` check; those remain in the existing Rust bundle verifier.
+- Duplicate JSON keys inside a platform journal are rejected by Python's parser and are not separately detected by the Rust fixture parser, which uses `serde_json`.
+- Certificate replay inside the Rust binding check compares digests and step structure. It does not search for another plan.
+
+## NIGHT-009 through NIGHT-018
 
 Status: NOT STARTED
