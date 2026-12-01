@@ -89,7 +89,7 @@ Tests:
 Limitations:
 
 - The Rust verifier still checks the fixture tasks from NIGHT-008. It does not yet replay a full platform bundle, certificate, or examiner journal on its own.
-- Duplicate-key rejection is covered by the Rust unit test. A shared Python/Rust mutation corpus for forged policies is not in place yet.
+- A journal line with a repeated `kind` member is `journal_unreadable` in both Python and Rust. Forged policies, missing branches, and full bundle replay are not in that comparison yet.
 - This is not a claim that the two verifiers agree on every supported verdict.
 
 Next action: feed the same contract, certificate, journal, and forged policy to both verifiers, and make the Rust checker reconstruct the policy instead of trusting fixture fields.

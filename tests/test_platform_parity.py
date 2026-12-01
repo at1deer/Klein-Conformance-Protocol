@@ -195,5 +195,22 @@ def test_binding_and_journal_match_including_negative_cases(tmp_path: Path) -> N
         tmp_path / "lie",
     )
     assert rust_lie["reason"] == python_lie["reason"] == "resource_receipt"
+    first, separator, rest = journal.partition("\n")
+    duplicated = first[:-1] + ',"kind":"duplicate"}' + separator + rest
+    python_duplicate = verify_execution_record(
+        contract, certificate, executable, evidence, duplicated.encode("utf-8")
+    )
+    rust_duplicate = _rust(
+        {
+            "task": "journal",
+            "contract": contract.model_dump(mode="json"),
+            "certificate": certificate.model_dump(mode="json"),
+            "executable": executable.model_dump(mode="json"),
+            "evidence": evidence,
+            "journal": duplicated,
+        },
+        tmp_path / "duplicate",
+    )
+    assert rust_duplicate["reason"] == python_duplicate["reason"] == "journal_unreadable"
     unsupported = _rust({"task": "unsupported", "feature": "hardware-root"}, tmp_path / "unsupported")
     assert unsupported == {"status": "unsupported", "feature": "hardware-root"}
