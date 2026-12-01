@@ -308,6 +308,31 @@ Limitations:
 - These laboratories are finite declared graphs. They do not simulate electrowetting, contact mechanics, or a shape-changing material.
 - Composition sequences two models. It does not solve a geometric layout or a simultaneous multi-body constraint beyond the occupied-pair state encoding.
 
-## NIGHT-012 through NIGHT-018
+## NIGHT-012 — Studio edits the contract the planner actually runs
+
+Status: COMPLETE WITH DECLARED SCOPE
+
+Commit: recorded after this checkpoint is created.
+
+Implementation:
+
+- Studio remains a loopback process. A request whose Host header is not loopback is refused. Request bodies over 1 MiB are refused. Hardware realization is refused.
+- The example list includes the dead-electrode, uncertain-observation, occupied-pair, and locked-transfer laboratories.
+- The page lists every declared edge from the loaded contract. Removing an edge deletes the action when it has no transitions left, then Plan calls the real planner. Removing the bypass makes the dead-electrode model infeasible, and the result still says infeasibility was not independently proved.
+- A project can be saved and loaded when the server is given a project directory. Names are restricted to portable characters.
+- Browser check: loaded the dead-electrode example, planned it as feasible, removed the bypass, and planned the edited contract as infeasible.
+
+Tests:
+
+- `tests/test_platform_surfaces.py` covers the example, the plan, project save and load, hardware refusal, and a non-loopback Host.
+- Full Python suite: 541 passed, 3 skipped, on Windows/Python 3.12.
+
+Limitations:
+
+- Topology editing is a list of declared edges, not a spatial canvas.
+- There is no separate examiner pane. Examiner results appear in the plan JSON.
+- Save uses a project directory supplied at startup. The page asks for a name with the browser prompt.
+
+## NIGHT-013 through NIGHT-018
 
 Status: NOT STARTED

@@ -4,6 +4,8 @@ const status = document.querySelector("#status");
 const result = document.querySelector("#result");
 const summary = document.querySelector("#summary");
 const budgets = document.querySelector("#budgets");
+const topology = document.querySelector("#topology");
+const notes = document.querySelector("#notes");
 
 function remember() {
   if (state.contract) state.history.push(JSON.stringify(state.contract));
@@ -41,6 +43,33 @@ function showContract() {
     label.appendChild(input);
     budgets.appendChild(label);
   }
+  notes.textContent = contract.notes || "No declared notes.";
+  topology.innerHTML = "";
+  for (const action of contract.actions) {
+    for (const edge of action.transitions) {
+      for (const [index, outcome] of edge.outcomes.entries()) {
+        const item = document.createElement("li");
+        item.textContent = `${action.name}: ${edge.source} → ${outcome.to} (${outcome.observation}) `;
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.textContent = "Declare edge absent";
+        remove.addEventListener("click", () => {
+          remember();
+          edge.outcomes.splice(index, 1);
+          if (edge.outcomes.length === 0) {
+            action.transitions = action.transitions.filter((candidate) => candidate !== edge);
+          }
+          if (action.transitions.length === 0) {
+            contract.actions = contract.actions.filter((candidate) => candidate !== action);
+          }
+          showContract();
+          status.textContent = "Edge removed from the planning model. Plan again to see the effect.";
+        });
+        item.appendChild(remove);
+        topology.appendChild(item);
+      }
+    }
+  }
 }
 
 async function loadExample(name) {
@@ -53,6 +82,17 @@ async function loadExample(name) {
 }
 
 document.querySelector("#load").addEventListener("click", () => loadExample(document.querySelector("#example").value));
+document.querySelector("#save").addEventListener("click", async () => {
+  const name = window.prompt("Project name");
+  if (!name || !state.contract) return;
+  const response = await fetch("/api/v1/projects", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, contract: state.contract }),
+  });
+  const payload = await response.json();
+  status.textContent = payload.ok ? "Saved " + payload.path : payload.error;
+});
 document.querySelector("#undo").addEventListener("click", () => {
   const previous = state.history.pop();
   if (!previous) return;

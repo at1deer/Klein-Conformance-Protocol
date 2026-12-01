@@ -14,6 +14,12 @@ from urllib.parse import urlparse
 
 from klein.platform import api
 from klein.profiles.dmf.laboratory import nominal_line
+from klein.profiles.laboratory import (
+    dead_electrode,
+    locked_transfer,
+    occupied_pair,
+    uncertain_observation,
+)
 from klein.profiles.reference import mechanical_contract
 from klein.transition.examples import conventional_probe, recovery_contract
 
@@ -24,6 +30,10 @@ EXAMPLES = {
     "dmf": nominal_line,
     "recovery-ambiguous": lambda: recovery_contract(separate=False, reserve=1),
     "recovery-corrected": lambda: recovery_contract(separate=True, reserve=2),
+    "dmf-dead-electrode": dead_electrode,
+    "dmf-uncertain": uncertain_observation,
+    "dmf-occupied": occupied_pair,
+    "mechanical-lock": locked_transfer,
 }
 
 
@@ -32,7 +42,9 @@ def main(argv: list[str] | None = None) -> int:
 
     parser = argparse.ArgumentParser(prog="klein-studio")
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--projects", type=Path, default=None)
     args = parser.parse_args(argv)
+    StudioHandler.project_dir = args.projects
     server = ThreadingHTTPServer(("127.0.0.1", args.port), StudioHandler)
     print(f"Klein Studio at http://127.0.0.1:{args.port}  (simulation only; hardware actuation is not enabled)")
     try:
@@ -44,8 +56,18 @@ def main(argv: list[str] | None = None) -> int:
 
 class StudioHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    project_dir: Path | None = None
+
+    def _loopback(self) -> bool:
+        host = self.headers.get("Host", "")
+        if host and not host.startswith(("127.0.0.1", "localhost", "[::1]")):
+            self._json(403, {"ok": False, "error": "studio accepts only loopback"})
+            return False
+        return True
 
     def do_GET(self) -> None:  # noqa: N802
+        if not self._loopback():
+            return
         path = urlparse(self.path).path
         if path in {"/", "/index.html"}:
             self._file(STATIC / "index.html", "text/html; charset=utf-8")
@@ -70,9 +92,14 @@ class StudioHandler(BaseHTTPRequestHandler):
                 return
             self._json(200, {"ok": True, "contract": builder().model_dump(mode="json")})
             return
+        if path.startswith("/api/v1/projects/"):
+            self._read_project(path.removeprefix("/api/v1/projects/"))
+            return
         self._json(404, {"ok": False, "error": "not found"})
 
     def do_POST(self) -> None:  # noqa: N802
+        if not self._loopback():
+            return
         path = urlparse(self.path).path
         length = int(self.headers.get("Content-Length", "0"))
         if length > 1_000_000:
@@ -88,6 +115,9 @@ class StudioHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/v1/simulate":
             self._simulate(body)
+            return
+        if path == "/api/v1/projects":
+            self._write_project(body)
             return
         self._json(404, {"ok": False, "error": "not found"})
 
@@ -148,6 +178,36 @@ class StudioHandler(BaseHTTPRequestHandler):
                 operator_ack=True,
             )
         self._json(200, result)
+
+    def _project_path(self, name: str) -> Path | None:
+        if self.project_dir is None:
+            self._json(400, {"ok": False, "error": "project directory is not configured"})
+            return None
+        if not name or any(character not in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-" for character in name):
+            self._json(400, {"ok": False, "error": "project name is not portable"})
+            return None
+        return self.project_dir / f"{name}.json"
+
+    def _write_project(self, body: dict[str, Any]) -> None:
+        path = self._project_path(str(body.get("name", "")))
+        if path is None:
+            return
+        contract = body.get("contract")
+        if not isinstance(contract, dict):
+            self._json(400, {"ok": False, "error": "contract is required"})
+            return
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(contract, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        self._json(200, {"ok": True, "path": path.name, "physical_execution_proved": False})
+
+    def _read_project(self, name: str) -> None:
+        path = self._project_path(name)
+        if path is None:
+            return
+        if not path.is_file():
+            self._json(404, {"ok": False, "error": "project not found"})
+            return
+        self._json(200, {"ok": True, "contract": json.loads(path.read_text(encoding="utf-8"))})
 
     def _file(self, path: Path, content_type: str) -> None:
         if not path.exists():

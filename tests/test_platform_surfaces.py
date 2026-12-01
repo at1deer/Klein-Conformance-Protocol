@@ -57,5 +57,34 @@ def test_studio_serves_an_example_and_refuses_hardware(tmp_path: Path) -> None:
         except HTTPError as exc:
             refused = json.load(exc)
         assert refused["ok"] is False
+        with urlopen(f"http://127.0.0.1:{port}/api/v1/examples/dmf-dead-electrode") as response:
+            dead = json.load(response)
+        planned = Request(
+            f"http://127.0.0.1:{port}/api/v1/plan",
+            data=json.dumps({"contract": dead["contract"]}).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        with urlopen(planned) as response:
+            plan = json.load(response)
+        assert plan["status"] == "feasible"
+        StudioHandler.project_dir = tmp_path
+        saved = Request(
+            f"http://127.0.0.1:{port}/api/v1/projects",
+            data=json.dumps({"name": "dead-electrode", "contract": dead["contract"]}).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        with urlopen(saved) as response:
+            project = json.load(response)
+        assert project["ok"] is True
+        with urlopen(f"http://127.0.0.1:{port}/api/v1/projects/dead-electrode") as response:
+            loaded = json.load(response)
+        assert loaded["contract"]["contract_id"] == dead["contract"]["contract_id"]
+        foreign = Request(f"http://127.0.0.1:{port}/api/v1/examples", headers={"Host": "evil.example"})
+        try:
+            urlopen(foreign)
+            raise AssertionError("a non-loopback host was accepted")
+        except HTTPError as exc:
+            assert exc.code == 403
     finally:
+        StudioHandler.project_dir = None
         server.shutdown()
