@@ -163,6 +163,31 @@ Limitations:
 - The disturbance between recoveries is injected by the host scenario through `ReferenceDevice.disturb`. The examiner runtime has no method that applies a relapse.
 - Second-recovery execution follows the certificate's relapsed information set. It does not search for a new plan at runtime.
 
-## NIGHT-006 through NIGHT-018
+## NIGHT-006 — Authorization is not structural consistency
+
+Status: COMPLETE
+
+Commit: recorded after this checkpoint is created.
+
+Implementation:
+
+- Platform verification now returns `structural_ok` and `authorized` separately. A consistent record without an external policy stays structurally acceptable and is not authorized.
+- A producer-generated key, including the ephemeral demo key, cannot authorize its own bundle. Revoked, expired, and not-yet-valid keys are rejected. Required stages must have passed.
+- `.kcpb` reading enforces member count, member size, total uncompressed size, compression ratio, stored or deflate compression, no encryption, exact membership, and JSON nesting depth. Duplicate JSON keys were already rejected.
+- Project-relative trust includes cannot escape their directory or cycle. Included files do not add trusted keys. A trust policy path inside the bundle is refused.
+- Legacy `.kcprun` verification keeps its historical structural result and adds `authorization_status`. A bundled trust policy is explicitly not authorizing. An externally supplied policy can authorize only when that structural result and the trust check both pass. The same decompression bound applies.
+
+Tests:
+
+- `tests/test_archive_security.py` covers missing policy, producer keys, independent authorization, revocation, expiry, hostile archive members, mutated JSON, include cycles, and both bundle formats.
+- Full Python suite: 527 passed, 7 skipped, on Windows/Python 3.12.
+
+Limitations:
+
+- `ok` on a platform bundle still means structural consistency, so older callers do not start treating a missing signature as a failure. Authorization is the `authorized` field.
+- Historical `.kcprun` `overall_status` likewise remains the structural and signed-conformance result. External authorization is `authorization_status`.
+- Only Ed25519 has a verifier. Other algorithms fail closed with no fallback.
+
+## NIGHT-007 through NIGHT-018
 
 Status: NOT STARTED

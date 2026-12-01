@@ -149,6 +149,12 @@
     "trust_policy_source": {
       "enum": ["not_evaluated", "bundled", "externally_supplied"]
     },
+    "structural_status": {
+      "type": "string"
+    },
+    "authorization_status": {
+      "enum": ["not_authorized", "authorized", "bundled_policy_not_authorizing"]
+    },
     "trust_status": {
       "type": "string"
     },

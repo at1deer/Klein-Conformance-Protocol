@@ -8,10 +8,6 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
-_MAX_BUNDLE_BYTES = 64 * 1024 * 1024
-_MAX_BUNDLE_MEMBERS = 64
-_MAX_MANIFEST_BYTES = 1024 * 1024
-
 from klein.bundle.model import (
     RUN_BUNDLE_EXTENSION,
     RunBundle,
@@ -19,7 +15,11 @@ from klein.bundle.model import (
     declared_entry_paths,
     validate_run_bundle_structure,
 )
-from klein.common.hashing import parse_ijson
+from klein.common.hashing import enforce_json_depth, parse_ijson
+
+_MAX_BUNDLE_BYTES = 64 * 1024 * 1024
+_MAX_BUNDLE_MEMBERS = 64
+_MAX_MANIFEST_BYTES = 1024 * 1024
 
 
 @dataclass
@@ -72,6 +72,7 @@ def _load_directory_manifest(root: Path) -> RunBundle:
         raise RunBundleError("RUN_BUNDLE_INVALID", "bundle.json exceeds size limit")
     try:
         data = parse_ijson(bundle_path.read_text(encoding="utf-8"))
+        enforce_json_depth(data)
     except (ValueError, RecursionError) as exc:
         raise RunBundleError("RUN_BUNDLE_INVALID", f"bundle.json parse failed: {exc}") from exc
     return validate_run_bundle_structure(data)
@@ -113,6 +114,10 @@ def _load_zip_bundle(path: Path) -> BundleSource:
             raise RunBundleError("RUN_BUNDLE_INVALID", "bundle exceeds uncompressed size limit")
         if any(info.compress_type not in {ZIP_STORED, ZIP_DEFLATED} or info.flag_bits & 1 for info in entries):
             raise RunBundleError("RUN_BUNDLE_INVALID", "bundle uses unsupported compression or encryption")
+        for info in entries:
+            compressed = max(info.compress_size, 1)
+            if info.file_size / compressed > 100:
+                raise RunBundleError("RUN_BUNDLE_INVALID", "bundle exceeds the decompression limit")
         names = [info.filename for info in entries if not info.is_dir()]
         _validate_zip_member_names(names)
         if "bundle.json" not in names:
@@ -121,6 +126,7 @@ def _load_zip_bundle(path: Path) -> BundleSource:
             raise RunBundleError("RUN_BUNDLE_INVALID", "bundle.json exceeds size limit")
         try:
             bundle_data = parse_ijson(archive.read("bundle.json").decode("utf-8"))
+            enforce_json_depth(bundle_data)
         except (ValueError, RecursionError) as exc:
             raise RunBundleError("RUN_BUNDLE_INVALID", f"bundle.json parse failed: {exc}") from exc
         bundle = validate_run_bundle_structure(bundle_data)

@@ -314,7 +314,7 @@ def verify_bundle(path: Path, trust_policy: Path | None) -> dict[str, Any]:
     policy = None
     if trust_policy is not None:
         try:
-            policy = load_policy(trust_policy)
+            policy = load_policy(trust_policy, bundle=path)
         except (OSError, ValueError) as exc:
             return _result(False, EXIT_INVALID, error=str(exc)[:300])
     report = verify_platform_bundle(path, policy)

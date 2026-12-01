@@ -100,6 +100,7 @@ def verify_run_bundle(
             and not result.errors
             else "fail"
         )
+        _set_authorization(result)
         return result
     except RunBundleError as exc:
         check = _check_for_error(exc.error_code)
@@ -280,6 +281,31 @@ def _resolved_entry(root: Path, bundle_path: Path, bundle_format: str, entry: st
 
 def _optional_path(root: Path, entry: str | None) -> Path | None:
     return root / entry if entry is not None else None
+
+
+def _set_authorization(result: RunBundleResult) -> None:
+    """A bundled trust policy can support structural checks. It does not authorize."""
+
+    result.structural_status = result.overall_status
+    if (
+        result.trust_policy_source == "externally_supplied"
+        and result.trust_status == "pass"
+        and result.overall_status == "pass"
+    ):
+        result.authorization_status = "authorized"
+        return
+    if result.trust_policy_source == "bundled":
+        result.authorization_status = "bundled_policy_not_authorizing"
+        if result.overall_status == "pass":
+            result.warnings.append(
+                {
+                    "check": "authorization_status",
+                    "error_code": "BUNDLED_TRUST_NOT_AUTHORIZING",
+                    "message": "bundled trust policy does not authorize the bundle",
+                }
+            )
+        return
+    result.authorization_status = "not_authorized"
 
 
 def _check_for_error(error_code: str) -> str:

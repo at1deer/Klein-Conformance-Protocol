@@ -8,12 +8,14 @@ from __future__ import annotations
 
 import json
 import zipfile
-from pathlib import Path
+from datetime import datetime, timezone
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from klein.common.hashing import (
     canonical_json_bytes,
     canonical_json_sha256_ref,
+    enforce_json_depth,
     parse_ijson,
     sha256_bytes,
 )
@@ -35,6 +37,24 @@ BUNDLE_FILES = (
     "evidence.json",
     "journal.jsonl",
 )
+ALLOWED_MEMBERS = set(BUNDLE_FILES) | {"manifest.json", "signature.json", "trust_policy.json"}
+MANIFEST_FIELDS = {"schema_version", "files", "physical_execution_proved"}
+KNOWN_STAGES = {
+    "digest",
+    "certificate_replay",
+    "binding",
+    "evidence_binding",
+    "execution",
+    "signature",
+    "trust",
+}
+MAX_ARCHIVE_BYTES = 8_000_000
+MAX_MEMBERS = 16
+MAX_MEMBER_BYTES = 2_000_000
+MAX_UNCOMPRESSED_BYTES = 8_000_000
+MAX_COMPRESSION_RATIO = 100
+MAX_POLICY_BYTES = 1_000_000
+MAX_INCLUDES = 8
 
 
 class BundleError(ValueError):
@@ -85,15 +105,31 @@ def write_bundle(destination: Path, files: dict[str, bytes], signature: dict[str
 
 
 def read_bundle(path: Path) -> dict[str, bytes]:
+    if path.stat().st_size > MAX_ARCHIVE_BYTES:
+        raise BundleError("archive exceeds the size limit")
     files: dict[str, bytes] = {}
     with zipfile.ZipFile(path) as archive:
-        for info in archive.infolist():
-            if info.filename in files:
-                raise BundleError("duplicate archive member")
+        infos = archive.infolist()
+        if len(infos) > MAX_MEMBERS:
+            raise BundleError("archive exceeds the member limit")
+        if len(infos) != len({info.filename for info in infos}):
+            raise BundleError("duplicate archive member")
+        total = 0
+        for info in infos:
             if not _safe_name(info.filename):
                 raise BundleError("unsafe archive path")
-            if info.file_size > 2_000_000:
+            if info.filename not in ALLOWED_MEMBERS:
+                raise BundleError("unexpected archive member")
+            if info.compress_type not in {zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED} or info.flag_bits & 1:
+                raise BundleError("unsupported compression or encryption")
+            if info.file_size > MAX_MEMBER_BYTES:
                 raise BundleError("archive member exceeds the size limit")
+            compressed = max(info.compress_size, 1)
+            if info.file_size / compressed > MAX_COMPRESSION_RATIO:
+                raise BundleError("archive member exceeds the decompression limit")
+            total += info.file_size
+            if total > MAX_UNCOMPRESSED_BYTES:
+                raise BundleError("archive exceeds the uncompressed size limit")
             files[info.filename] = archive.read(info)
     return files
 
@@ -116,18 +152,27 @@ def verify_platform_bundle(path: Path, trust_policy: dict[str, Any] | None) -> d
     if missing:
         return _reject("manifest", f"missing {', '.join(missing)}")
     try:
-        manifest = parse_ijson(files["manifest.json"].decode("utf-8"))
+        manifest = _parse_member(files["manifest.json"])
+        if not isinstance(manifest, dict) or set(manifest) - MANIFEST_FIELDS:
+            return _reject("manifest", "manifest schema is not recognized")
+        if manifest.get("schema_version") != "klein.platform.manifest.v1":
+            return _reject("manifest", "manifest schema is not recognized")
+        if manifest.get("physical_execution_proved") is not False:
+            return _reject("manifest", "manifest claims physical execution")
+        listed_files = manifest.get("files")
+        if not isinstance(listed_files, dict) or set(listed_files) != set(BUNDLE_FILES):
+            return _reject("manifest", "manifest membership does not match the bundle")
         for name in BUNDLE_FILES:
-            listed = manifest["files"][name]
+            listed = listed_files[name]
             actual = file_digest(files[name])
             if listed != actual:
                 return _reject("digest", f"{name} digest mismatch")
         stages["digest"] = "pass"
-        contract = TransitionContract.model_validate(parse_ijson(files["contract.json"].decode("utf-8")))
-        certificate = TransitionCertificate.model_validate(parse_ijson(files["certificate.json"].decode("utf-8")))
-        implementation = ImplementationMap.model_validate(parse_ijson(files["implementation.json"].decode("utf-8")))
-        executable = ExecutableContract.model_validate(parse_ijson(files["executable.json"].decode("utf-8")))
-        evidence = parse_ijson(files["evidence.json"].decode("utf-8"))
+        contract = TransitionContract.model_validate(_parse_member(files["contract.json"]))
+        certificate = TransitionCertificate.model_validate(_parse_member(files["certificate.json"]))
+        implementation = ImplementationMap.model_validate(_parse_member(files["implementation.json"]))
+        executable = ExecutableContract.model_validate(_parse_member(files["executable.json"]))
+        evidence = _parse_member(files["evidence.json"])
     except (UnicodeError, ValueError, KeyError) as exc:
         return _reject("parse", str(exc)[:300])
     replay = replay_certificate(contract, certificate)
@@ -158,20 +203,37 @@ def verify_platform_bundle(path: Path, trust_policy: dict[str, Any] | None) -> d
     if trust_policy is None:
         stages["signature"] = "not_requested"
         stages["trust"] = "not_requested"
-        return _result(True, stages, "record_consistent_without_signature_check", execution=execution)
+        return _result(
+            True,
+            stages,
+            "record_consistent_without_signature_check",
+            authorization="not_requested",
+            execution=execution,
+        )
     if "signature.json" not in files:
         stages["signature"] = "fail"
-        return _result(False, stages, "signature_missing")
+        stages["trust"] = "rejected"
+        return _result(False, stages, "signature_missing", authorization="rejected")
     try:
-        signature = parse_ijson(files["signature.json"].decode("utf-8"))
+        signature = _parse_member(files["signature.json"])
         _verify_signature(manifest, signature, trust_policy)
     except (UnicodeError, ValueError) as exc:
         stages["signature"] = "fail"
-        return _result(False, stages, str(exc)[:200])
+        stages["trust"] = "rejected"
+        return _result(False, stages, str(exc)[:200], authorization="rejected")
     stages["signature"] = "pass"
-    stages["trust"] = "authorized"
     stages["claimed_verdict"] = "ignored"
-    return _result(True, stages, "verified", execution=execution)
+    authorized, authorization = _authorize(trust_policy, signature, stages)
+    stages["trust"] = "authorized" if authorized else "rejected"
+    reason = "verified" if authorized else "record_consistent_authorization_rejected"
+    return _result(
+        True,
+        stages,
+        reason,
+        authorization=authorization,
+        authorized=authorized,
+        execution=execution,
+    )
 
 
 def _verify_signature(manifest: dict[str, Any], signature: dict[str, Any], policy: dict[str, Any]) -> None:
@@ -215,10 +277,76 @@ def _reject(stage: str, reason: str) -> dict[str, Any]:
     return _result(False, {stage: "fail"}, reason)
 
 
+def _parse_member(payload: bytes) -> Any:
+    value = parse_ijson(payload.decode("utf-8"))
+    enforce_json_depth(value)
+    return value
+
+
+def _authorize(
+    policy: dict[str, Any],
+    signature: dict[str, Any],
+    stages: dict[str, str],
+) -> tuple[bool, str]:
+    """A mathematically valid signature is not authorization."""
+
+    if policy.get("producer_supplied") is True or policy.get("independent_authority") is not True:
+        return False, "producer_key_not_independent"
+    key_id = signature.get("key_id")
+    if _revoked(policy, key_id):
+        return False, "key_revoked"
+    lifecycle = _lifecycle(policy, key_id)
+    if lifecycle is not None:
+        return False, lifecycle
+    required = policy.get("required_stages")
+    if not isinstance(required, list) or not required:
+        return False, "required_stages_missing"
+    for stage in required:
+        if stages.get(str(stage)) != "pass":
+            return False, "required_stage_failed"
+    return True, "authorized"
+
+
+def _revoked(policy: dict[str, Any], key_id: Any) -> bool:
+    for item in policy.get("revoked_keys") or []:
+        if item == key_id or (isinstance(item, dict) and item.get("key_id") == key_id):
+            return True
+    return False
+
+
+def _lifecycle(policy: dict[str, Any], key_id: Any) -> str | None:
+    now = datetime.now(timezone.utc)
+    for item in policy.get("trusted_keys") or []:
+        if not isinstance(item, dict) or item.get("key_id") != key_id:
+            continue
+        not_before = _time(item.get("not_before"))
+        not_after = _time(item.get("not_after"))
+        if not_before is not None and now < not_before:
+            return "key_not_yet_valid"
+        if not_after is not None and now > not_after:
+            return "key_expired"
+    return None
+
+
+def _time(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not value:
+        return None
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
 def _result(ok: bool, stages: dict[str, str], reason: str, **extra: Any) -> dict[str, Any]:
     failed = [name for name, status in stages.items() if status == "fail"]
+    authorization = str(extra.pop("authorization", "not_requested"))
+    authorized = bool(extra.pop("authorized", False)) and ok and not failed
+    structural = ok and not failed
     return {
-        "ok": ok and not failed,
+        "ok": structural,
+        "structural_ok": structural,
+        "authorized": authorized,
+        "authorization": authorization,
         "reason": reason,
         "stages": stages,
         "physical_execution_proved": False,
@@ -230,13 +358,67 @@ def _result(ok: bool, stages: dict[str, str], reason: str, **extra: Any) -> dict
     }
 
 
-def load_policy(path: Path) -> dict[str, Any]:
+def load_policy(path: Path, *, bundle: Path | None = None) -> dict[str, Any]:
+    resolved = path.resolve()
+    if bundle is not None:
+        archive = bundle.resolve()
+        inside = archive.is_dir() and (resolved == archive or archive in resolved.parents)
+        if resolved == archive or inside:
+            raise BundleError("trust policy must be outside the bundle")
+    if path.stat().st_size > MAX_POLICY_BYTES:
+        raise BundleError("external trust policy exceeds the size limit")
     value = parse_ijson(path.read_text(encoding="utf-8"))
+    enforce_json_depth(value)
     if not isinstance(value, dict) or value.get("schema_version") != "klein.trust.policy.external.v1":
         raise BundleError("external trust policy schema is not recognized")
-    if not value.get("allowed_algorithms"):
+    if not isinstance(value.get("allowed_algorithms"), list) or not value["allowed_algorithms"]:
         raise BundleError("external trust policy has an empty algorithm allow-list")
+    required = value.get("required_stages")
+    if not isinstance(required, list) or not required or any(stage not in KNOWN_STAGES for stage in required):
+        raise BundleError("external trust policy required stages are not recognized")
+    for field in ("independent_authority", "producer_supplied"):
+        if field in value and not isinstance(value[field], bool):
+            raise BundleError(f"external trust policy {field} must be a boolean")
+    if "revoked_keys" in value and not isinstance(value["revoked_keys"], list):
+        raise BundleError("external trust policy revoked_keys must be a list")
+    if "includes" in value:
+        _load_includes(resolved.parent, value["includes"], (resolved,))
     return value
+
+
+def _load_includes(root: Path, includes: Any, stack: tuple[Path, ...]) -> None:
+    """Follow project-relative includes without escaping the root or looping.
+
+    Included files are not a source of trusted keys.
+    """
+
+    if not isinstance(includes, list) or len(includes) > MAX_INCLUDES:
+        raise BundleError("trust policy includes are invalid")
+    for item in includes:
+        target = _resolve_project_file(root, item, stack)
+        if target.stat().st_size > MAX_POLICY_BYTES:
+            raise BundleError("included trust file exceeds the size limit")
+        nested = parse_ijson(target.read_text(encoding="utf-8"))
+        enforce_json_depth(nested)
+        if isinstance(nested, dict) and "includes" in nested:
+            _load_includes(target.parent, nested["includes"], stack + (target,))
+
+
+def _resolve_project_file(root: Path, relative: Any, stack: tuple[Path, ...]) -> Path:
+    if not isinstance(relative, str) or not relative or relative.startswith(("/", "\\")) or ":" in relative:
+        raise BundleError("project path is not relative")
+    parts = PurePosixPath(relative.replace("\\", "/")).parts
+    if ".." in parts or not parts:
+        raise BundleError("project path escapes the root")
+    target = (root / relative).resolve()
+    root_resolved = root.resolve()
+    if target != root_resolved and root_resolved not in target.parents:
+        raise BundleError("project path escapes the root")
+    if target in stack:
+        raise BundleError("project-relative load cycle")
+    if not target.is_file():
+        raise BundleError("project-relative include is missing")
+    return target
 
 
 def ephemeral_keypair() -> tuple[Any, str, str]:
@@ -258,6 +440,9 @@ def policy_for_key(public_key: str, key_id: str = "ephemeral-demo") -> dict[str,
         "allowed_algorithms": ["Ed25519"],
         "compatibility_profiles": [],
         "trusted_keys": [{"key_id": key_id, "public_key": public_key}],
+        "revoked_keys": [],
+        "independent_authority": False,
+        "producer_supplied": True,
         "accept_mock_timestamp": False,
         "accept_mock_attestation": False,
         "required_stages": ["digest", "signature", "certificate_replay", "binding"],

@@ -75,7 +75,8 @@ def run_flagship(output: Path) -> dict[str, Any]:
         and campaign["depleted"]["second_status"] == "infeasible"
         and campaign["repeated"]["executed"] is True
         and campaign["repeated"]["second_status"] == "executed"
-        and verified["ok"]
+        and verified["structural_ok"] is True
+        and verified["authorized"] is False
     )
     report["ok"] = ok
     return report
