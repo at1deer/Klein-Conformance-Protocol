@@ -38,8 +38,23 @@ def verify_timestamp(token: dict[str, Any], policy: dict[str, Any], target_diges
     return _stamp(True, "timestamp_verified", kind)
 
 
+_ATTESTATION: dict[str, Any] = {}
+
+
+def register_attestation_verifier(kind: str, verifier: Any) -> None:
+    """Register a verifier. The registry still refuses a hardware-root result."""
+
+    _ATTESTATION[kind] = verifier
+
+
 def verify_attestation(statement: dict[str, Any], policy: dict[str, Any]) -> dict[str, Any]:
     kind = statement.get("kind")
+    registered = _ATTESTATION.get(kind) if isinstance(kind, str) else None
+    if registered is not None:
+        result = dict(registered(statement, policy))
+        result["hardware_root"] = False
+        result["physical_execution_proved"] = False
+        return result
     if kind in {"none", "mock"}:
         if kind == "mock" and policy.get("accept_mock_attestation") is True:
             return {"ok": True, "reason": "mock_accepted_by_policy", "hardware_root": False}
@@ -95,4 +110,10 @@ def _stamp(ok: bool, reason: str, kind: object) -> dict[str, Any]:
     return {"ok": ok, "reason": reason, "kind": kind, "hardware_root": False, "physical_execution_proved": False}
 
 
-__all__ = ["policy_for_key", "sign_document", "verify_attestation", "verify_timestamp"]
+__all__ = [
+    "policy_for_key",
+    "register_attestation_verifier",
+    "sign_document",
+    "verify_attestation",
+    "verify_timestamp",
+]

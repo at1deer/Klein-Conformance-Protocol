@@ -33,14 +33,17 @@ def verify_rfc3161_token(token: dict[str, Any], policy: dict[str, Any], target_d
     if len(digest) != 32:
         return _result(False, "rfc3161_digest_length")
     try:
-        from cryptography.exceptions import InvalidSignature
-
         checked = check_timestamp(token_der, certificate=certificate_der, digest=digest, hashname="sha256")
-    except (ValueError, TypeError, InvalidSignature) as exc:
+    except Exception as exc:
+        if _ECDSA_SHA256_OID in token_der:
+            return _result(False, "rfc3161_ecdsa_not_in_profile")
         return _result(False, str(exc)[:200] or "rfc3161_rejected")
     if checked is not True:
         return _result(False, "rfc3161_rejected")
     return _result(True, "rfc3161_verified")
+
+
+_ECDSA_SHA256_OID = bytes.fromhex("06082a8648ce3d040302")
 
 
 def _hex_digest(value: str) -> str:
