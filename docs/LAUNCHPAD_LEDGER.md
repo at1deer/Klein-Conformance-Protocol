@@ -91,3 +91,25 @@ Limitations:
 - No board pin map is included.
 
 Next action: LP-004, embedded reference implementation.
+
+## LP-004 — Embedded reference implementation
+
+Status: COMPLETE as a host-compiled reference. No board was flashed.
+
+`firmware/reference/` is the portable core:
+
+- `device.c` handles negotiation, capabilities, session identity, acknowledgments, observation sequence, `exec_id` deduplication, and fault counts.
+- Profiles are `klein.profile.led.v1` and `klein.profile.dry-contact.v1`. Neither declares high voltage.
+- `pins.h` keeps `kcp_pin_led` and `kcp_pin_dry_contact` unassigned. No GPIO number is recorded.
+- `board_main.c` compiles and exits without opening a port. `host_main.c` is the process the tests spawn.
+
+`tests/test_reference_firmware.py` drives the host build through `RuntimeSession` for the LED and dry-contact profiles, then checks duplicate execution identity, a rejected unknown operation, and the unconfirmed board image.
+
+Compiled with MSVC `/std:c11 /W4 /WX` and WSL GCC `-std=c11 -Wall -Wextra -Wpedantic -Werror`. `idf.py`, `arduino-cli`, PlatformIO, and `ufbt` are not on this machine. No board toolchain was installed, because the boards are not identified and no image is allowed to be flashed.
+
+Limitations:
+
+- The host build injects LED and contact events in software. It is not a measurement from a pin.
+- ESP32-C6 and Teensy images are not compiled.
+
+Next action: LP-005, First Contact experimental apparatus.
