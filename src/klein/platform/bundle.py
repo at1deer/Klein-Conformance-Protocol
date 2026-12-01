@@ -245,16 +245,24 @@ def _verify_signature(manifest: dict[str, Any], signature: dict[str, Any], polic
         raise ValueError("unsigned or unlabeled signature is rejected")
     if algorithm not in allowed:
         raise ValueError(f"algorithm {algorithm} is not authorized by the external policy")
-    if algorithm != "Ed25519":
-        raise ValueError(f"algorithm {algorithm} has no verifier in this build; no fallback is applied")
-    if signature.get("crypto_profile") != "klein.crypto.profile.ed25519.v1":
-        profiles = policy.get("compatibility_profiles") or []
-        if signature.get("crypto_profile") not in profiles:
-            raise ValueError("cryptographic profile is not authorized")
+    profile = signature.get("crypto_profile")
     keys = {item["key_id"]: item["public_key"] for item in policy.get("trusted_keys") or []}
     key_id = signature.get("key_id")
     if key_id not in keys:
         raise ValueError("signing key is not in the external trust policy")
+    if algorithm == "ML-DSA-44":
+        if profile != "klein.crypto.profile.mldsa44.v1":
+            raise ValueError("cryptographic profile does not match ML-DSA-44; no fallback is applied")
+        from klein.crypto.agility import verify_payload
+
+        verify_payload(str(profile), keys[key_id], str(signature.get("signature")), manifest)
+        return
+    if algorithm != "Ed25519":
+        raise ValueError(f"algorithm {algorithm} has no verifier in this build; no fallback is applied")
+    if profile != "klein.crypto.profile.ed25519.v1":
+        profiles = policy.get("compatibility_profiles") or []
+        if profile not in profiles:
+            raise ValueError("cryptographic profile is not authorized")
     public = public_key_from_raw(decode_base64_raw(keys[key_id], expected_length=32, label="public_key"))
     raw = decode_base64_raw(str(signature.get("signature")), expected_length=64, label="signature")
     try:
@@ -331,22 +339,10 @@ def _lifecycle(policy: dict[str, Any], key_id: Any, now: datetime) -> str | None
     for item in policy.get("trusted_keys") or []:
         if not isinstance(item, dict) or item.get("key_id") != key_id:
             continue
-        not_before = _time(item.get("not_before"))
-        not_after = _time(item.get("not_after"))
-        if not_before is not None and now < not_before:
-            return "key_not_yet_valid"
-        if not_after is not None and now > not_after:
-            return "key_expired"
+        from klein.crypto.agility import assess_key
+
+        return assess_key(item, now)
     return None
-
-
-def _time(value: Any) -> datetime | None:
-    if not isinstance(value, str) or not value:
-        return None
-    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc)
 
 
 def _result(ok: bool, stages: dict[str, str], reason: str, **extra: Any) -> dict[str, Any]:

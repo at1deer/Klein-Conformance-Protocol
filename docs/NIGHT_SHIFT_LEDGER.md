@@ -356,6 +356,29 @@ Limitations:
 - The family is the four declared recovery variants. This is not a general design generator.
 - The exported trust file is an ephemeral demonstration key. Authorization stays false.
 
-## NIGHT-014 through NIGHT-018
+## NIGHT-014 — Named signature profiles, including ML-DSA-44
+
+Status: COMPLETE WITH DECLARED SCOPE
+
+Commit: recorded after this checkpoint is created.
+
+Implementation:
+
+- Profiles are `klein.crypto.profile.ed25519.v1` and `klein.crypto.profile.mldsa44.v1`. Negotiation returns one profile from the intersection, in a declared order. An empty intersection fails.
+- ML-DSA-44 signatures use `cryptography` 50.0.2 and its OpenSSL backend. A failed ML-DSA check does not retry Ed25519.
+- Key records can be active, retired, or revoked, and can carry not-before and not-after times. The platform trust decision uses that assessment.
+- Ed25519 remains the historical algorithm. Unknown algorithms still have no verifier.
+
+Tests:
+
+- `tests/test_crypto_agility.py` covers negotiation, a real ML-DSA-44 signature, a mutated signature, a profile mismatch, and retired or expired keys.
+- Full Python suite: 545 passed, 3 skipped, on Windows/Python 3.12.
+
+Limitations:
+
+- The Rust verifier does not verify ML-DSA-44. It must keep reporting that profile as unsupported rather than implementing the algorithm itself.
+- This is not a claim that every post-quantum algorithm is available.
+
+## NIGHT-015 through NIGHT-018
 
 Status: NOT STARTED
