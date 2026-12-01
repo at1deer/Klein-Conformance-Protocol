@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>First Contact laboratory</title>
+  <link rel="stylesheet" href="/static/first-contact.css">
+</head>
+<body>
+  <header>
+    <h1>First Contact laboratory</h1>
+    <p class="banner">Commissioning workspace. No port is opened and no board is flashed. A consistent record is not verified physical execution.</p>
+    <p><a href="/">Studio</a></p>
+  </header>
+  <main class="layout">
+    <section>
+      <h2>Experiment</h2>
+      <label>Session <input id="session" value="fc-session"></label>
+      <label>Declared criterion <textarea id="statement">One recorded tip reverses the bucket orientation.</textarea></label>
+      <label>Expected tips <input id="pulse-count" type="number" min="0" value="1"></label>
+      <label><input id="agree" type="checkbox" checked> Orientation must agree with each tip</label>
+      <label><input id="synthetic" type="checkbox"> Synthetic record (tests and rehearsals only)</label>
+      <button id="start" type="button">Initiate experiment</button>
+      <h2>Initial orientation</h2>
+      <label>Side
+        <select id="initial-side">
+          <option value="left">left</option>
+          <option value="right">right</option>
+          <option value="unknown">unknown</option>
+        </select>
+      </label>
+      <button id="initial" type="button">Record initial orientation</button>
+      <h2>Observed tip</h2>
+      <button id="tip" type="button">Record tip</button>
+      <h2>Orientation observation</h2>
+      <label>Sequence <input id="orientation-sequence" type="number" min="1" value="1"></label>
+      <label>Side
+        <select id="orientation-side">
+          <option value="right">right</option>
+          <option value="left">left</option>
+          <option value="unknown">unknown</option>
+        </select>
+      </label>
+      <button id="orientation" type="button">Record orientation</button>
+      <h2>Imported observations</h2>
+      <p class="hint">Video annotations are human observations. The file is a JSON list. Nothing in the file is treated as an instrument reading unless it says so.</p>
+      <label>Import <input id="import-file" type="file" accept="application/json,.json"></label>
+      <h2>Gap</h2>
+      <label>Sequence <input id="gap-sequence" type="number" min="1" value="1"></label>
+      <label>What is missing <input id="gap-note" value="orientation not recorded"></label>
+      <button id="gap" type="button">Mark observation gap</button>
+      <h2>Corrective operation</h2>
+      <label>Sequence <input id="recovery-sequence" type="number" min="1" value="2"></label>
+      <label>Action <input id="recovery-action" value="reseat the bucket"></label>
+      <label>Result
+        <select id="recovery-result">
+          <option value="restored">restored</option>
+          <option value="failed">failed</option>
+          <option value="unknown">unknown</option>
+        </select>
+      </label>
+      <button id="recovery" type="button">Record corrective operation</button>
+      <h2>Later instrument</h2>
+      <p class="hint">ESP32-C6 and Teensy can be named for a later low-voltage commissioning. This does not open a port.</p>
+      <label>Board
+        <select id="board">
+          <option value="esp32-c6">esp32-c6</option>
+          <option value="teensy">teensy</option>
+        </select>
+      </label>
+      <button id="instrument" class="secondary" type="button">Declare low-voltage instrument</button>
+      <button id="interrupt" class="secondary" type="button">Mark run interrupted</button>
+      <button id="evaluate" type="button">Evaluate declared criterion</button>
+      <button id="export" class="secondary" type="button">Export record</button>
+    </section>
+    <section>
+      <h2>Record</h2>
+      <div id="status">No experiment is open.</div>
+      <h2>Pulse instrument</h2>
+      <ol id="pulse" class="lane"></ol>
+      <h2>Independent orientation</h2>
+      <ol id="orientation-lane" class="lane"></ol>
+      <h2>Disagreements</h2>
+      <ul id="disagreements"></ul>
+      <h2>Unknown</h2>
+      <ul id="unknown"></ul>
+      <h2>Missing</h2>
+      <ul id="missing"></ul>
+      <h2>Reconciliation</h2>
+      <div id="reconciliation">No corrective operation has been reconciled.</div>
+    </section>
+  </main>
+  <script src="/static/first-contact.js"></script>
+</body>
+</html>

@@ -62,3 +62,39 @@ Outside the repository, the wheel and the unsigned installer each printed
 
 Next action: IGN-003 on `development/first-contact`, without changing the
 artifact source.
+
+## IGN-003 — Physical experiment records
+
+Status: COMPLETE on `development/first-contact`. The sealed release branch
+does not contain this work.
+
+`klein.first-contact.physical.v1` is separate from the rehearsal importer.
+`examples/first_contact/` still verifies as `not_run`.
+
+The record status is one of: not run, run started, run interrupted,
+observations collected, observations incomplete, criterion satisfied,
+criterion not satisfied, inconclusive. The criterion is declared on its own
+and evaluated from the observations supplied with the record.
+
+Human observations and instrument observations keep different `source`
+values. Manual notes and video annotations are human. A low-voltage reading
+is an instrument observation. `internally_consistent` is not
+`verified_physical_execution`. Both `physical_execution_proved` and
+`hardware_attested` stay false. Naming an ESP32-C6 or a Teensy does not
+open a port or flash a board.
+
+Tests use records labeled `synthetic: true`.
+
+## IGN-004 — First Contact laboratory
+
+Status: COMPLETE on `development/first-contact`.
+
+Klein Studio serves `/first-contact` on loopback. The operator can initiate
+a session, record the initial side, record a tip, import observation JSON,
+mark a gap, and record a corrective operation. The page shows the pulse
+lane, the orientation lane, disagreements, unknown states, missing events,
+and whether a later recovery reconciled them without erasing the earlier
+disagreement. Export writes the physical experiment record.
+
+No pour was scored. No port was opened. No board was flashed.
+

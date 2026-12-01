@@ -1,0 +1,21 @@
+:root { color: #1c1915; background: #f4f1ea; font-family: "Segoe UI", sans-serif; font-size: 15px; }
+body { margin: 0; }
+header, main { padding: 16px 20px; }
+header { border-bottom: 1px solid #d9d3c7; }
+h1 { font-size: 20px; margin: 0 0 8px; }
+.banner { color: #6b4f2a; max-width: 70ch; }
+.layout { display: grid; grid-template-columns: 340px 1fr; gap: 16px; }
+section { background: white; border: 1px solid #e4ded2; padding: 14px; }
+button, select, input, textarea { font: inherit; }
+button { background: #243024; color: white; border: 0; padding: 6px 10px; margin: 0 6px 6px 0; }
+button.secondary { background: #5c6570; }
+label { display: block; margin: 8px 0; }
+textarea { width: 100%; min-height: 64px; }
+.hint { color: #6b645b; font-size: 13px; }
+#status, .lane, #reconciliation { font-family: Consolas, monospace; white-space: pre-wrap; }
+.lane li { margin: 6px 0; padding: 6px 8px; background: #f7f4ee; border-left: 4px solid #243024; }
+.lane li.disagreement { border-left-color: #8a3b2a; }
+.lane li.unknown { border-left-color: #8a6a12; }
+.lane li.missing { border-left-color: #6b645b; }
+.human { font-weight: 650; }
+@media (max-width: 800px) { .layout { grid-template-columns: 1fr; } }

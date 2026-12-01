@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://klein.dev/schemas/first_contact_physical.schema.json",
+  "title": "First Contact physical experiment record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "synthetic",
+    "apparatus_id",
+    "session_id",
+    "started",
+    "interrupted",
+    "closed",
+    "status",
+    "physical_execution_proved",
+    "hardware_attested",
+    "verified_physical_execution",
+    "criterion",
+    "initial_orientation",
+    "instruments",
+    "observations",
+    "gaps",
+    "faults",
+    "interventions",
+    "recovery_attempts"
+  ],
+  "properties": {
+    "schema_version": {"const": "klein.first-contact.physical.v1"},
+    "synthetic": {"type": "boolean"},
+    "apparatus_id": {"type": "string", "pattern": "^[A-Za-z0-9_.:-]{1,64}$"},
+    "session_id": {"type": "string", "pattern": "^[A-Za-z0-9_.:-]{1,64}$"},
+    "started": {"type": "boolean"},
+    "interrupted": {"type": "boolean"},
+    "closed": {"type": "boolean"},
+    "status": {
+      "enum": [
+        "not_run",
+        "run_started",
+        "run_interrupted",
+        "observations_collected",
+        "observations_incomplete",
+        "criterion_satisfied",
+        "criterion_not_satisfied",
+        "inconclusive"
+      ]
+    },
+    "physical_execution_proved": {"const": false},
+    "hardware_attested": {"const": false},
+    "verified_physical_execution": {"const": false},
+    "criterion": {"$ref": "#/$defs/criterion"},
+    "initial_orientation": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/observation"}]},
+    "instruments": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/instrument"}},
+    "observations": {"type": "array", "items": {"$ref": "#/$defs/observation"}},
+    "gaps": {"type": "array", "items": {"$ref": "#/$defs/gap"}},
+    "faults": {"type": "array", "items": {"$ref": "#/$defs/fault"}},
+    "interventions": {"type": "array", "items": {"$ref": "#/$defs/intervention"}},
+    "recovery_attempts": {"type": "array", "items": {"$ref": "#/$defs/recovery"}}
+  },
+  "$defs": {
+    "criterion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "statement", "pulse_count", "orientation_must_agree"],
+      "properties": {
+        "schema_version": {"const": "klein.first-contact.criterion.v1"},
+        "statement": {"type": "string", "minLength": 1, "maxLength": 500},
+        "pulse_count": {"type": "integer", "minimum": 0},
+        "orientation_must_agree": {"type": "boolean"}
+      }
+    },
+    "instrument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["instrument_id", "role", "observation_method"],
+      "properties": {
+        "instrument_id": {"type": "string", "pattern": "^[A-Za-z0-9_.:-]{1,64}$"},
+        "role": {"enum": ["pulse", "orientation"]},
+        "observation_method": {"enum": ["manual", "video_annotation", "low_voltage_instrument"]},
+        "board": {"enum": ["esp32-c6", "teensy"]},
+        "commissioned": {"const": false},
+        "port_opened": {"const": false},
+        "flashed": {"const": false}
+      }
+    },
+    "observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sequence",
+        "instrument_id",
+        "role",
+        "method",
+        "source",
+        "local_timestamp",
+        "raw_file",
+        "quality",
+        "value"
+      ],
+      "properties": {
+        "sequence": {"type": "integer", "minimum": 0},
+        "instrument_id": {"type": "string", "pattern": "^[A-Za-z0-9_.:-]{1,64}$"},
+        "role": {"enum": ["pulse", "orientation"]},
+        "method": {"enum": ["manual", "video_annotation", "low_voltage_instrument"]},
+        "source": {"enum": ["human", "instrument"]},
+        "local_timestamp": {"type": "string", "minLength": 1},
+        "raw_file": {"type": ["string", "null"]},
+        "quality": {"enum": ["recorded", "missing", "unknown"]},
+        "value": {"enum": ["left", "right", "unknown", "tip", "absent"]},
+        "calibration": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status"],
+          "properties": {
+            "status": {"enum": ["uncalibrated", "recorded"]},
+            "note": {"type": "string"}
+          }
+        },
+        "board": {"enum": ["esp32-c6", "teensy"]},
+        "port_opened": {"const": false},
+        "flashed": {"const": false}
+      }
+    },
+    "gap": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sequence", "instrument_id", "note"],
+      "properties": {
+        "sequence": {"type": "integer", "minimum": 1},
+        "instrument_id": {"type": "string"},
+        "note": {"type": "string", "minLength": 1}
+      }
+    },
+    "fault": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sequence", "instrument_id", "declared"],
+      "properties": {
+        "sequence": {"type": "integer", "minimum": 0},
+        "instrument_id": {"type": "string"},
+        "declared": {"type": "string", "minLength": 1}
+      }
+    },
+    "intervention": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sequence", "action", "source"],
+      "properties": {
+        "sequence": {"type": "integer", "minimum": 0},
+        "action": {"type": "string", "minLength": 1},
+        "source": {"const": "human"}
+      }
+    },
+    "recovery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sequence", "action", "result", "source"],
+      "properties": {
+        "sequence": {"type": "integer", "minimum": 1},
+        "action": {"type": "string", "minLength": 1},
+        "result": {"enum": ["restored", "failed", "unknown"]},
+        "source": {"const": "human"}
+      }
+    }
+  }
+}

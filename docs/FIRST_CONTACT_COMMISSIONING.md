@@ -32,4 +32,6 @@ Write event lines only while the named person is present. Do not invent a pulse 
 
 5. Start the controller, stop it while the pour can still move the bucket, then start it again. Add a `controller_gap` line for the interval. Reconcile the software session with the instrument log. The software resume does not fill in tips that no instrument recorded.
 
-After the session, run the verify command again. It will still report `result` `not_run` and `physical_execution_proved` false. Scoring the pour is not part of this release.
+After the session, run the verify command again. It will still report `result` `not_run` and `physical_execution_proved` false. Scoring the pour is not part of the sealed 1.0.0a3 release.
+
+On `development/first-contact`, a separate physical experiment record can hold an attended session. It is described in `docs/FIRST_CONTACT_PHYSICAL.md`. The blanks above stay blanks. A consistent record is not verified physical execution.
