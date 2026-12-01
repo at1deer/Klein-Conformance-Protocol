@@ -46,7 +46,11 @@ def _result(ok: bool, exit_code: int, **payload: Any) -> dict[str, Any]:
 
 def init_project(directory: Path, profile: str = "discrete") -> dict[str, Any]:
     from klein.profiles.dmf.laboratory import nominal_line
-    from klein.profiles.reference import discrete_cells, mechanical_contract
+    from klein.profiles.reference import (
+        discrete_cells,
+        discrete_implementation,
+        mechanical_contract,
+    )
     from klein.transition.examples import recovery_contract
 
     directory.mkdir(parents=True, exist_ok=True)
@@ -61,9 +65,15 @@ def init_project(directory: Path, profile: str = "discrete") -> dict[str, Any]:
         profile = "discrete"
     contract_path = directory / "contract.json"
     contract_path.write_text(json.dumps(contract.model_dump(mode="json"), indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    implementation = discrete_implementation(contract)
+    (directory / "implementation.json").write_text(
+        json.dumps(implementation.model_dump(mode="json"), indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
     project = {
         "schema_version": "klein.project.v1",
         "profile": contract.profile,
+        "contract_id": contract.contract_id,
         "contract": "contract.json",
         "physical_execution_proved": False,
     }
@@ -217,6 +227,7 @@ def execute(
     operator_ack: bool,
     interlock_closed: bool = False,
     scenario_contract: TransitionContract | None = None,
+    uncertain_once: bool = False,
 ) -> dict[str, Any]:
     if not operator_ack:
         return _result(False, EXIT_INVALID, error="execution requires an explicit operator acknowledgement")
@@ -231,6 +242,7 @@ def execute(
         profile=executable.profile,
         contract=device_contract,
         true_initial=true_initial,
+        uncertain_once=uncertain_once,
     )
     output.mkdir(parents=True, exist_ok=True)
     journal = output / "journal.jsonl"

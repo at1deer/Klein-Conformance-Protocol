@@ -13,7 +13,7 @@ from klein.runtime.device import DeviceScenario
 from klein.tools.backend_conformance import execute_scenario
 from klein.transition.examples import recovery_contract
 
-BACKEND = Path("examples/sdk/kcp_backend.py")
+BACKEND = Path("src/klein/sdk/kcp_backend.py")
 
 
 def _backend():
@@ -36,7 +36,7 @@ def test_the_diagnostic_does_not_promote_a_modeled_journal(tmp_path: Path) -> No
         + "\n",
         encoding="utf-8",
     )
-    spec = importlib.util.spec_from_file_location("kcp_sdk_diagnose", Path("examples/sdk/diagnose.py"))
+    spec = importlib.util.spec_from_file_location("kcp_sdk_diagnose", Path("src/klein/sdk/diagnose.py"))
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

@@ -153,6 +153,32 @@ Limitations:
 
 Next action: DAY-006, run the public interfaces from an empty directory and a clean installation.
 
-## DAY-006 through DAY-019
+## DAY-006 — A clean install can run the public recovery workflow
+
+Status: PARTIAL
+
+Commit: recorded after this checkpoint is created.
+
+Implementation:
+
+- `klein init` now writes `implementation.json` and puts `contract_id` on the project, so a new project can be compiled and packed without hand-written JSON.
+- `klein simulate --uncertain-once` injects one uncertain acknowledgment. The session ends `unknown`. It does not become a completed execution.
+- The backend template is installed at `klein/sdk/kcp_backend.py`.
+- A clean virtual environment, with `PYTHONPATH` unset, installed the working tree and ran outside the repository: init a recovery project, plan, verify the certificate, compile, simulate, export `.kcpp`, verify that package in a second process, reject the uncertain run, and select `fix_left` for the disclosed observation `side_l`. `physical_execution_proved` stayed false and the package was not authorized.
+
+Tests:
+
+- `tests/test_public_cli_exercise.py`
+- The clean environment was `%TEMP%\kcp-day006-venv`, and the lab was `%TEMP%\kcp-day006-lab`.
+
+Limitations:
+
+- The lab used the built-in recovery profile. It did not author a new substrate in the empty directory, and it did not execute through a backend the outside directory implemented.
+- Capability, HAIL, examiner journal, timestamp, and attestation records were absent from that package and were `not_evaluated`.
+- The clean install was a local virtual environment, not a published wheel.
+
+Next action: copy the installed template into an empty project, point the host at it, and author one small contract there instead of only loading the built-in recovery profile.
+
+## DAY-007 through DAY-019
 
 Status: NOT STARTED

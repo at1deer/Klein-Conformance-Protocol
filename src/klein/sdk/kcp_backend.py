@@ -123,7 +123,8 @@ class Device:
             ack = self._ack(message, "uncertain", "outcome was not observed; operation was not repeated")
             self.applied[exec_id] = ack
             return ack
-        args = message.get("args") if isinstance(message.get("args"), dict) else {}
+        raw_args = message.get("args")
+        args: dict[str, Any] = raw_args if isinstance(raw_args, dict) else {}
         action = str(args.get("action") or message.get("operation") or "")
         applied = self._apply(action)
         ack = self._ack(message, "applied" if applied else "rejected", "command accepted" if applied else "operation rejected")

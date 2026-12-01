@@ -1,6 +1,7 @@
 # Klein backend SDK
 
-This directory is enough to write a backend without editing Klein Core.
+The installed template is `klein/sdk/kcp_backend.py` in the Python package.
+This directory explains how to use it without editing Klein Core.
 
 The wire is specified in `specs/wire/kcp-wire-v1.md`. The machine-readable
 message schema is `schemas/kcp-wire-v1.schema.json`. `kcp_backend.py` is a
@@ -11,7 +12,7 @@ working template. It uses only the Python standard library.
 The host appends the scenario path:
 
 ```text
-python kcp_backend.py SCENARIO.json
+python -m klein.sdk.kcp_backend SCENARIO.json
 ```
 
 From a Klein checkout, the conformance host can launch that command. The

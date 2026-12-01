@@ -66,6 +66,7 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--backend", default="inprocess" if name == "simulate" else "subprocess", choices=("inprocess", "subprocess"))
         command.add_argument("--operator-ack", action="store_true")
         command.add_argument("--interlock-closed", action="store_true")
+        command.add_argument("--uncertain-once", action="store_true", help="Inject one uncertain acknowledgment. This is a simulated fault.")
 
     inspect = sub.add_parser("inspect", parents=[common], help="Summarize execution evidence.")
     inspect.add_argument("evidence", type=Path)
@@ -121,6 +122,7 @@ def _dispatch(args: argparse.Namespace) -> dict[str, Any]:
             true_initial=args.initial,
             operator_ack=bool(args.operator_ack),
             interlock_closed=bool(args.interlock_closed),
+            uncertain_once=bool(args.uncertain_once),
         )
         if result.get("ok"):
             args.output.joinpath("contract.json").write_bytes(args.contract.read_bytes())
