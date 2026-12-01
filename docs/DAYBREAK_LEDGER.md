@@ -513,6 +513,7 @@ Commands and results:
 Limitations:
 
 - GitHub Actions run `46736807177` failed the Linux pytest jobs on Windows-only interpreter and cargo paths. Run `46737745423` then failed because the ML-DSA test looked for `klein-verifier-rs.exe` on Linux. The test now uses the platform binary and builds it only when `KLEIN_BUILD_VERIFIER=1`.
+- GitHub Actions run `46739254647` completed with success: https://github.com/at1deer/Klein-Conformance-Protocol/actions/runs/46739254647
 - The three conformance skips are the historical full-suite gates.
 
 Next action: DAY-019, the release candidate.
