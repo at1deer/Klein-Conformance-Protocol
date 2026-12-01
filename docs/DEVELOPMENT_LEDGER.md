@@ -16,7 +16,8 @@ The research worktree at `D:\Klein-Conformance-Protocol-main` was not reset.
   cost, observation-conditioned policies, examiner interface, relapse reserve,
   and finite composition. Search limits return `resource_limit`, not
   infeasibility. Feasible results are labeled `feasible_not_optimal`.
-- Independent certificate replay. Infeasibility is not reported as proved.
+- Independent certificate replay. Infeasibility is not reported as proved. Replay failure is a rejected plan, not a successful exit.
+- Executable binding. The policy, implementation map, runbook steps, arguments, examiner interface, and physical-realization claim must agree. See `docs/NIGHT_SHIFT_LEDGER.md`.
 - Compiler that rejects an action with no implementation binding and keeps
   conditional steps.
 - Host runtime with the session states named in KCP-103, journaling, and the

@@ -18,6 +18,7 @@ from klein.platform.bundle import (
 from klein.runtime.backends import InProcessBackend, SubprocessBackend
 from klein.runtime.device import DeviceScenario
 from klein.runtime.session import RuntimeSession
+from klein.transition.binding import runtime_refusal
 from klein.transition.checker import replay_certificate
 from klein.transition.compiler import CompileError, compile_executable
 from klein.transition.model import (
@@ -132,8 +133,10 @@ def _plan_transition(document: dict[str, Any]) -> dict[str, Any]:
     elif certificate.status == "resource_limit":
         code = EXIT_LIMIT
     replay = replay_certificate(contract, certificate)
+    if not replay.ok:
+        code = EXIT_REJECTED
     return _result(
-        code == EXIT_OK,
+        code == EXIT_OK and replay.ok,
         code,
         status=certificate.status,
         termination_reason=certificate.termination_reason,
@@ -217,6 +220,9 @@ def execute(
 ) -> dict[str, Any]:
     if not operator_ack:
         return _result(False, EXIT_INVALID, error="execution requires an explicit operator acknowledgement")
+    refusal = runtime_refusal(contract, executable)
+    if refusal is not None:
+        return _result(False, EXIT_REJECTED, error=refusal)
     if executable.physical_realization == "hardware_unvalidated" and not interlock_closed:
         return _result(False, EXIT_INVALID, error="hardware-capable execution requires a closed interlock")
     device_contract = scenario_contract or contract
@@ -237,7 +243,7 @@ def execute(
         client = InProcessBackend(scenario)
     else:
         return _result(False, EXIT_INVALID, error="backend must be inprocess or subprocess")
-    session = RuntimeSession(client, executable, journal)
+    session = RuntimeSession(client, executable, journal, contract=contract)
     try:
         session.connect()
         session.validate()
@@ -306,13 +312,18 @@ def verify_bundle(path: Path, trust_policy: Path | None) -> dict[str, Any]:
 
 
 def export_run(run_dir: Path, destination: Path, *, sign: bool = True) -> dict[str, Any]:
-    files = {
-        "contract.json": (run_dir / "contract.json").read_bytes(),
-        "certificate.json": (run_dir / "certificate.json").read_bytes(),
-        "executable.json": (run_dir / "executable.json").read_bytes(),
-        "evidence.json": (run_dir / "evidence.json").read_bytes(),
-        "journal.jsonl": (run_dir / "journal.jsonl").read_bytes(),
-    }
+    names = (
+        "contract.json",
+        "certificate.json",
+        "implementation.json",
+        "executable.json",
+        "evidence.json",
+        "journal.jsonl",
+    )
+    missing = [name for name in names if not (run_dir / name).is_file()]
+    if missing:
+        return _result(False, EXIT_INVALID, error=f"run directory is missing {', '.join(missing)}")
+    files = {name: (run_dir / name).read_bytes() for name in names}
     signature = None
     policy_path = None
     if sign:

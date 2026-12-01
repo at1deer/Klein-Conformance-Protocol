@@ -57,6 +57,7 @@ def test_cli_runs_the_nominal_simulation_workflow(tmp_path: Path) -> None:
     assert main(["verify", str(certificate), "--contract", str(contract)]) == 0
     run_dir.joinpath("contract.json").write_bytes(contract.read_bytes())
     run_dir.joinpath("certificate.json").write_bytes(certificate.read_bytes())
+    run_dir.joinpath("implementation.json").write_bytes(implementation_path.read_bytes())
     run_dir.joinpath("executable.json").write_bytes(executable.read_bytes())
     bundle = tmp_path / "run.kcpb"
     exported = api.export_run(run_dir, bundle)

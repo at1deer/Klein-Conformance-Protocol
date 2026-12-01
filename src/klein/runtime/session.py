@@ -12,7 +12,8 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from klein.common.hashing import canonical_json_sha256_ref, sha256_bytes
-from klein.transition.model import ExecutableContract
+from klein.transition.binding import runtime_refusal
+from klein.transition.model import ExecutableContract, TransitionContract
 
 
 class SessionState(str, Enum):
@@ -80,9 +81,16 @@ class BackendClient(Protocol):
 
 
 class RuntimeSession:
-    def __init__(self, backend: BackendClient, executable: ExecutableContract, journal: Path):
+    def __init__(
+        self,
+        backend: BackendClient,
+        executable: ExecutableContract,
+        journal: Path,
+        contract: TransitionContract | None = None,
+    ):
         self.backend = backend
         self.executable = executable
+        self.contract = contract
         self.journal_path = journal
         self.state = SessionState.DISCONNECTED
         self.divergence = False
@@ -103,6 +111,11 @@ class RuntimeSession:
 
     def validate(self) -> None:
         self._require(SessionState.CONNECTED)
+        if self.contract is not None:
+            refusal = runtime_refusal(self.contract, self.executable)
+            if refusal is not None:
+                self._move(SessionState.FAULTED)
+                raise SessionError(refusal)
         capabilities = self.backend.capabilities()
         topology = self.backend.topology()
         health = self.backend.health()

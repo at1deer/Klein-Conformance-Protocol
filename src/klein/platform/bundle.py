@@ -17,10 +17,23 @@ from klein.common.hashing import (
     parse_ijson,
     sha256_bytes,
 )
+from klein.transition.binding import check_binding
 from klein.transition.checker import replay_certificate
-from klein.transition.model import ExecutableContract, TransitionCertificate, TransitionContract
+from klein.transition.model import (
+    ExecutableContract,
+    ImplementationMap,
+    TransitionCertificate,
+    TransitionContract,
+)
 
-BUNDLE_FILES = ("contract.json", "certificate.json", "executable.json", "evidence.json", "journal.jsonl")
+BUNDLE_FILES = (
+    "contract.json",
+    "certificate.json",
+    "implementation.json",
+    "executable.json",
+    "evidence.json",
+    "journal.jsonl",
+)
 
 
 class BundleError(ValueError):
@@ -111,6 +124,7 @@ def verify_platform_bundle(path: Path, trust_policy: dict[str, Any] | None) -> d
         stages["digest"] = "pass"
         contract = TransitionContract.model_validate(parse_ijson(files["contract.json"].decode("utf-8")))
         certificate = TransitionCertificate.model_validate(parse_ijson(files["certificate.json"].decode("utf-8")))
+        implementation = ImplementationMap.model_validate(parse_ijson(files["implementation.json"].decode("utf-8")))
         executable = ExecutableContract.model_validate(parse_ijson(files["executable.json"].decode("utf-8")))
         evidence = parse_ijson(files["evidence.json"].decode("utf-8"))
     except (UnicodeError, ValueError, KeyError) as exc:
@@ -119,15 +133,23 @@ def verify_platform_bundle(path: Path, trust_policy: dict[str, Any] | None) -> d
     stages["certificate_replay"] = "pass" if replay.ok else "fail"
     if not replay.ok:
         return _result(False, stages, replay.reason)
-    bound = (
-        executable.contract_digest == contract.digest()
-        and certificate.contract_digest == contract.digest()
+    binding = check_binding(contract, certificate, executable, implementation)
+    stages["binding"] = "pass" if binding.ok else "fail"
+    if not binding.ok:
+        return _result(False, stages, binding.reason)
+    evidence_ok = (
+        isinstance(evidence, dict)
         and evidence.get("contract_digest") == contract.digest()
+        and evidence.get("policy_digest") == executable.policy_digest
+        and evidence.get("executable_digest") == canonical_json_sha256_ref(executable.model_dump(mode="json"))
         and evidence.get("physical_execution_proved") is False
+        and evidence.get("physical_realization") == executable.physical_realization
+        and evidence.get("physical_validation") == executable.physical_validation
+        and evidence.get("journal_sha256") == sha256_bytes(files["journal.jsonl"])
     )
-    stages["binding"] = "pass" if bound else "fail"
-    if not bound:
-        return _result(False, stages, "binding_mismatch")
+    stages["evidence_binding"] = "pass" if evidence_ok else "fail"
+    if not evidence_ok:
+        return _result(False, stages, "evidence_binding_mismatch")
     if trust_policy is None:
         stages["signature"] = "not_requested"
         return _result(True, stages, "replayed_without_signature_check")

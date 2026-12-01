@@ -7,6 +7,7 @@ not invent a physical device that the contract never named.
 from __future__ import annotations
 
 from klein.common.hashing import canonical_json_sha256_ref
+from klein.transition.binding import check_binding
 from klein.transition.checker import replay_certificate
 from klein.transition.model import (
     Binding,
@@ -57,7 +58,9 @@ def compile_executable(
     for case in certificate.second_recovery_cases:
         if case.policy is not None:
             _walk(contract, case.policy, bindings, steps)
-    return ExecutableContract(
+    if certificate.policy is None:
+        raise CompileError("compilation requires a witnessed policy; an inconclusive search is not a plan")
+    executable = ExecutableContract(
         schema_version="klein.executable_contract.v1",
         contract_digest=contract.digest(),
         certificate_digest=canonical_json_sha256_ref(certificate.model_dump(mode="json")),
@@ -73,6 +76,10 @@ def compile_executable(
         examiner_cases=list(certificate.examiner_cases),
         steps=steps,
     )
+    bound = check_binding(contract, certificate, executable, implementation)
+    if not bound.ok:
+        raise CompileError(f"compiled executable failed its own binding check: {bound.reason}")
+    return executable
 
 
 def _walk(

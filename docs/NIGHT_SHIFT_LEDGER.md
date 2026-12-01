@@ -41,6 +41,38 @@ Limitations:
 - The primary search can still return the first locally recoverable policy. The certificate then reports the merged examiner view. It does not enumerate every alternative primary policy.
 - Optimality remains `feasible_not_optimal`. Infeasibility remains unproved.
 
-## NIGHT-002 through NIGHT-018
+## NIGHT-002 — The certificate must bind the executable
+
+Status: COMPLETE
+
+Commit: recorded after this checkpoint is created.
+
+Implementation:
+
+- `check_binding` compares the executable policy, examiner cases, certificate digest, policy digest, implementation digest, profile, backend, and physical-realization claim with the contract, certificate, and implementation map.
+- Expected runbook steps are rebuilt from the certified policies and the implementation bindings. A substituted operation, argument, controller, or observation list is `step_mismatch`.
+- Recompiling after a real binding change is accepted. A digest that was not recomputed is rejected.
+- Hardware-unvalidated executables must keep `physical_validation: outstanding`. Any other realization claim that says the physical result is settled is rejected.
+- `runtime_refusal` runs before a session is armed. A different contract digest, a controller that does not match the action, or a recovery command outside the examiner interface is refused.
+- Plan replay failure now forces exit status 2. A feasible-looking certificate whose independent replay fails is not reported as success.
+- Platform bundles require `implementation.json`. Evidence must carry the contract, policy, and executable digests and the journal hash.
+
+Tests:
+
+- `tests/test_executable_binding.py` mutates the policy, certificate digest, implementation digest, operation, arguments, physical-validation claim, contract identity, examiner interface, plan replay result, executable step, and journal bytes.
+- A legitimate recompile with a renamed operation is accepted.
+- Full Python suite: 503 passed, 7 skipped, on Windows/Python 3.12. The seven skips are unchanged.
+
+Findings:
+
+- The previous bundle check compared a few contract digests and ignored the policy body, the implementation map, step arguments, and the journal hash.
+- Export now fails if the run directory has no implementation map, so a bundle cannot be sealed without that artifact.
+
+Limitations:
+
+- This check establishes agreement among the certified artifacts. It does not yet reconstruct the journal and decide whether the recorded execution followed the policy. That is NIGHT-003.
+- Signature authorization without an external trust policy is still a separate result. That is NIGHT-006.
+
+## NIGHT-003 through NIGHT-018
 
 Status: NOT STARTED
