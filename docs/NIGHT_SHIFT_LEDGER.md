@@ -240,7 +240,7 @@ Limitations:
 
 Status: COMPLETE WITH DECLARED SCOPE
 
-Commit: recorded after this checkpoint is created.
+Commit: `3774d5fcbb86de3090189a268e03b1c49c092fdd`
 
 Implementation:
 
