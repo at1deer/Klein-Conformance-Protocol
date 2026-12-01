@@ -1,6 +1,10 @@
 # 1.0.0a3 dependency inventory
 
-Source commit: `a2c753c1e8d958817f515d697f8b19a7dd109ed6`
+Source commit: `5f5bb1a41e75c0d4fc5339082e36c0b4f83a32d5`
+
+The isolated pins below were resolved again for this seal, from the wheel
+in a clean virtual environment. They match the earlier resolution. The
+build-machine freeze is the sealed `dependency-inventory.txt`.
 
 The wheel and source distribution were built with `py -3.12 -m build`, which
 uses an isolated build environment. They do not import the build machine's

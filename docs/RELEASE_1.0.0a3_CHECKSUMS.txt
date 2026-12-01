@@ -1,24 +1,32 @@
-KCP 1.0.0a3 handoff checksums
+KCP 1.0.0a3 sealed checksums
 
 These SHA-256 values describe local build products of commit
-8a61a50abfdbbdc87660b67ac0fb09a023221f35.
-They are not inside those archives. The products are in dist/release/ on the
-build machine and are not committed. This is not a published release.
+5f5bb1a41e75c0d4fc5339082e36c0b4f83a32d5.
+That commit is the artifact source. GitHub Actions run 46763554274 passed
+on it. They are not inside those archives. The products are in dist/release/
+on the build machine and are not committed. This is not a published release.
 The Windows installer is not code-signed.
 Do not move the v1.0.0a2 tag.
+The release tag, when the author creates it, targets this commit. It does
+not target main and it does not target a later handoff commit.
 
-The previous contents of this file described commit a2c753c1e8d958817f515d697f8b19a7dd109ed6.
-Those values are superseded and remain in git history.
+The previous contents of this file described commit
+8a61a50abfdbbdc87660b67ac0fb09a023221f35.
+That tree failed CI. Those values are superseded and remain in git history.
 docs/A3_CANDIDATE_CHECKSUMS.txt remains a pointer away from the older 970d6e7 values.
 
-d5b6e2e8a599c91dcdd2555a7b18ee1746b8a9e15ace4940cae7fd4ccf5ea0ff  dependency-inventory.txt
-b58e10509e2a13054ce2330b20e257311ac9be8064e3e1e3a9ad9806218b01ca  kcp-conformance-kit-1.0.0a3.zip
+SHA-256 of this manifest's sibling file dist/release/SHA256SUMS.txt:
+ff16181a7f05b22cb0374b13a6fac537513ccbb8b1020c66d8cc6996bac4caa9
+
+00fd2473b03657a8cf6db978053780ffbcef6e19b7707539c5ed29f6664c8126  dependency-inventory.txt
+2a8db3bc0206d0ef885241251a754712f23d76aab28d7ce0f4adfee06a29ff29  kcp-conformance-kit-1.0.0a3.zip
 6cceae3a882e711c8a3d0f02a28698e8865d5166e29d4cc313dc32c88ce9d124  kcp-sdk-examples-1.0.0a3.zip
 00f1f6e352b48ddf6254f23652469dadbbe6d8b67ee8f07558e06bdb6c8516b1  klein-verifier-rs.exe
-34f8f6d60ac6067253417cb578e510edcc9a4e608b56ec5b0b113f6a1190a682  KleinStudio-1.0.0a3-setup.exe
-692c415db848a12fe250f12942742f760bba9f4e257af9e5d7993590ead80aa4  klein_protocol-1.0.0a3-py3-none-any.whl
-b8b86bdcc55e84a8adfbf49d4eb38c05bdabea791ee103431ef78d2c39ee56ea  klein_protocol-1.0.0a3.tar.gz
+8d66dabbb7c7e72249f0d8d7e7a19039299a9e6edd1a4dc88cbb720c959a318e  KleinStudio-1.0.0a3-setup.exe
+46533000ec974a1fc4c47d0a84ced5d57044783778bb0b00539b28a7e587758c  klein_protocol-1.0.0a3-py3-none-any.whl
+0d520b512655b2a0ddb99a34605e893a7cf14133c45bbfd2467cdb161a41b833  klein_protocol-1.0.0a3.tar.gz
 
 The wheel and the unsigned installer were each installed outside this
-repository. `klein demo` printed physical_execution_proved=false. The
-installer was then uninstalled.
+repository, with PYTHONPATH unset. klein demo printed
+physical_execution_proved=false. The installer was then uninstalled.
+Bytecode created by that run can remain on disk. The installed program does not.

@@ -1,0 +1,62 @@
+# Ignition ledger
+
+Launchpad stopped at a handoff that named
+`8a61a50abfdbbdc87660b67ac0fb09a023221f35`. That commit failed CI.
+Ignition repairs the gate, seals the candidate, and then prepares First
+Contact on a separate branch. It does not merge and it does not publish.
+
+## IGN-001 — Repair the failed release CI
+
+Status: COMPLETE
+
+Repair commit: `5f5bb1a41e75c0d4fc5339082e36c0b4f83a32d5`
+
+Failed run:
+https://github.com/at1deer/Klein-Conformance-Protocol/actions/runs/46753763524
+
+Every failed job in that run stopped in
+`tests/test_first_contact_emulator.py::test_reconnection_reconciles_a_pulse_and_interruption_is_exported`
+with `ValueError: I/O operation on closed file`. The test closed subprocess
+stdin and then called `communicate()`. It now passes the incomplete line as
+`communicate(input='{"v":1', timeout=5)`. The partial message still ends at
+EOF. The emulator still reports the interruption and writes `! interrupted`.
+
+Passing run:
+https://github.com/at1deer/Klein-Conformance-Protocol/actions/runs/46763554274
+
+Conclusion: success. Head: `5f5bb1a41e75c0d4fc5339082e36c0b4f83a32d5`.
+22 jobs passed, including Validate Examples, Conformance Suite, and Build
+Package, which the failed run had skipped.
+
+Local `py -3.12 -m pytest -q --tb=line --full-conformance` on this tree:
+606 passed, 5 skipped, 46.37s.
+
+## IGN-002 — Seal the release
+
+Status: SEALED. Not merged. Not tagged. Not published.
+
+Artifact source: `5f5bb1a41e75c0d4fc5339082e36c0b4f83a32d5`
+
+The publication tag, when the author creates it, uses
+`--target 5f5bb1a41e75c0d4fc5339082e36c0b4f83a32d5`.
+It does not target `main` and it does not target the handoff commit.
+
+Handoff: `docs/RELEASE_1.0.0a3_HANDOFF.md`
+
+Checksums: `docs/RELEASE_1.0.0a3_CHECKSUMS.txt`
+
+Dossier: `docs/RELEASE_1.0.0a3_DOSSIER.md`
+
+Announcement: `docs/RELEASE_1.0.0a3_ANNOUNCEMENT.md`
+
+`dist/release/SHA256SUMS.txt` is
+`ff16181a7f05b22cb0374b13a6fac537513ccbb8b1020c66d8cc6996bac4caa9`.
+The prepared `gh release create` command attaches that manifest and
+`dependency-inventory.txt` with the other assets. It was not executed.
+PyPI upload was not executed.
+
+Outside the repository, the wheel and the unsigned installer each printed
+`physical_execution_proved=false`.
+
+Next action: IGN-003 on `development/first-contact`, without changing the
+artifact source.

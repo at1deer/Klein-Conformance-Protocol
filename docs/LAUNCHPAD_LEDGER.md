@@ -134,9 +134,12 @@ Next action: LP-006, release handoff.
 
 ## LP-006 — Release handoff
 
-Status: PREPARED. Not merged. Not published.
+Status: SUPERSEDED by Ignition. The handoff written here named
+`8a61a50abfdbbdc87660b67ac0fb09a023221f35`. That commit failed CI.
+The sealed source is `5f5bb1a41e75c0d4fc5339082e36c0b4f83a32d5`.
+See `docs/IGNITION_LEDGER.md`.
 
-Artifact source: `8a61a50abfdbbdc87660b67ac0fb09a023221f35`
+Artifact source named at the time: `8a61a50abfdbbdc87660b67ac0fb09a023221f35`
 
 Handoff: `docs/RELEASE_1.0.0a3_HANDOFF.md`
 
