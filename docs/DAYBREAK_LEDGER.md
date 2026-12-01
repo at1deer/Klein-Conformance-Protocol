@@ -276,20 +276,31 @@ Next action: DAY-009, an installable Windows application that opens Studio witho
 
 ## DAY-009 — Installable Windows application
 
-Status: PARTIAL
+Status: COMPLETE
 
-Commit: `d34dd34ddf8583060a73bcc9dd69aad18f3bfe6f`
+Commit: `98241ef8cf97127d070aacf968e4ab18cdba5d58` completes `d34dd34ddf8583060a73bcc9dd69aad18f3bfe6f`
 
 Implementation:
 
-- `klein-studio-app` is a windowless package entry. It binds Studio to `127.0.0.1` and can open that page in the browser. It has no hardware flag.
-- `tests/test_platform_surfaces.py` starts it on an ephemeral port with the browser disabled and reads the page.
+- Inno Setup 7.1.1 is installed for the user. `ISCC.exe` is at `%LOCALAPPDATA%\Programs\Inno Setup 7\ISCC.exe`.
+- `packaging/windows/build.ps1` stages the official Python 3.12.10 embeddable runtime, installs the Klein wheel and the crypto libraries into it, and adds the release Rust verifier, the SDK, and the examples. The embedded `python.exe` is a real interpreter, so the backend subprocess is not a frozen executable calling itself.
+- A frozen executable, if one is used later, looks for a sibling `klein-backend` and does not call `sys.executable -m`.
+- The installer creates Start menu shortcuts, an optional desktop shortcut, and `%LOCALAPPDATA%\Klein\projects`. That projects directory is marked `uninsneveruninstall`.
+- The built setup was installed to a temporary directory, used with `PYTHONPATH` unset, planned a contract, ran the SDK backend as a subprocess, and served Studio on loopback. Uninstall removed the application and left the project file in place.
 
-Blocker:
+Licenses checked, none purchased: Klein MIT, Python PSF, pydantic and networkx and packaging MIT or BSD as published by those projects, cryptography Apache-2.0, rfc3161ng MIT, the Rust crates MIT or Apache-2.0, and Inno Setup's free license. The installer binary, payload, and download cache are not committed.
 
-- No Inno Setup, WiX, or MSIX compiler is installed, so a standalone Windows installer was not built. The entry point is installed by the existing Python package, not by a double-click installer.
+Tests:
 
-Next action: DAY-010, generalized substrate design search. Return to the installer only when a compiler is available.
+- `tests/test_agent_command.py`
+- Installed application at `%TEMP%\kcp-day009-app`, then removed.
+
+Limitations:
+
+- The installer is unsigned. Windows SmartScreen can warn.
+- The script builds an amd64 installer. It does not build an arm64 installer.
+
+Next action: DAY-010 is already complete. Continue at DAY-011.
 
 ## DAY-010 — Generalized substrate design search
 
@@ -325,6 +336,206 @@ Tests:
 
 Next action: DAY-011, the AI designer SDK and MCP.
 
-## DAY-011 through DAY-019
+## DAY-011 — AI designer SDK and MCP
 
-Status: NOT STARTED
+Status: COMPLETE
+
+Commit: `c2548ddcfd1e7bba0a743013ea08de5bbac3525c`
+
+Implementation:
+
+- `specs/ai/design-api.v1.md` names `klein.design.api.v1`. The MCP tools are `list_profiles`, `plan_contract`, `revise_recovery`, and `generate_design`.
+- `generate_design` uses the admissible-edit search. It does not name a winning arrangement.
+- `arm_hardware` and `energize` are not tools.
+
+Tests:
+
+- `tests/test_platform_surfaces.py` calls `generate_design` and checks that actuation is absent.
+
+Limitations:
+
+- The server does not call an external language model. A caller can use the tools. The protocol does not depend on one commercial model.
+
+Next action: DAY-012, geometry and external-model ingestion.
+
+## DAY-012 — Geometry and external-model ingestion
+
+Status: COMPLETE
+
+Commit: `4c63c923a1c95898b0e1a3232c66aaba496ae3be`
+
+Implementation:
+
+- `klein.ingest.fsm` turns a CSV or JSON transition table into a planning contract. The notes say the table is not a measurement and does not determine physical dynamics.
+- `examples/ingest/latch.csv` and `examples/ingest/latch.fsm.json` are the working example.
+- Studio accepts the same CSV at `/api/v1/import-table`.
+
+Tests:
+
+- `tests/test_fsm_import.py` plans both files and imports the CSV through Studio.
+
+Limitations:
+
+- The importer does not read CAD, meshes, or SVG geometry. A drawing is not treated as a dynamic model.
+
+Next action: DAY-013, Rust ML-DSA interoperability.
+
+## DAY-013 — Rust ML-DSA interoperability
+
+Status: COMPLETE
+
+Commit: `1972ec398707e60993bf0613bad7500c359552b3`
+
+Implementation:
+
+- `klein-verifier-rs verify-mldsa` checks an ML-DSA-44 signature with `fips204` 0.5.0. A bad signature stays a failure. No other algorithm is tried.
+- A Python `cryptography` signature over canonical JSON verifies in Rust. A changed message does not.
+
+Tests:
+
+- `tests/test_rust_mldsa.py`
+- `cargo test --locked --offline --manifest-path verifiers/rust/Cargo.toml`: 14 library tests and 13 cross-language fixture tests passed.
+
+Limitations:
+
+- The command verifies a raw message file. It does not select a key from a trust policy.
+
+Next action: DAY-014, RFC 3161 verification.
+
+## DAY-014 — RFC 3161 verification
+
+Status: COMPLETE
+
+Commit: `c1668cd8894c2bc78b6468313e34022717f2477a`
+
+Implementation:
+
+- RSA PKCS#1 v1.5 SHA-256 tokens continue to verify through `rfc3161ng` 2.1.3.
+- A token that carries the ECDSA-with-SHA256 algorithm identifier is rejected with `rfc3161_ecdsa_not_in_profile`. The maintained library does not verify that algorithm, so the profile is not widened.
+
+Tests:
+
+- `tests/test_assurance_boundary.py`
+- `tests/test_rfc3161.py` remained green in the full suite.
+
+Limitations:
+
+- ECDSA timestamps are identified and refused. They are not verified.
+
+Next action: DAY-015, hardware-attestation verification.
+
+## DAY-015 — Hardware-attestation verification
+
+Status: COMPLETE
+
+Commit: `c1668cd8894c2bc78b6468313e34022717f2477a`
+
+Implementation:
+
+- `register_attestation_verifier` accepts an additional statement kind.
+- The result always has `hardware_root` false and `physical_execution_proved` false, including when the registered function tries to set a hardware root.
+- A statement whose kind is `hardware_root` is still rejected. No verifier is configured for it.
+
+Tests:
+
+- `tests/test_assurance_boundary.py`
+
+Limitations:
+
+- There is no TPM, SPDM, or measured-boot verifier. The boundary is extensible. It does not create a hardware root.
+
+Next action: DAY-016, hardware commissioning infrastructure.
+
+## DAY-016 — Hardware commissioning infrastructure
+
+Status: COMPLETE
+
+Commit: `ec3f1275e8692c775cb8d47702a12e995944b877`
+
+Implementation:
+
+- `firmware/first_contact/emulator_main.c` is a host program. It reports a software pulse count and `physical_execution_proved` false. It has no pin map and does not open a port.
+- `docs/FIRST_CONTACT.md` records the provisional Teensy and ESP32-C6 identities as unconfirmed.
+- `assess_commissioning` is unchanged: an emulator session can be admitted, and `hardware_session_allowed` and `energize` stay false.
+
+Blocker for compilation:
+
+- `winget install --id LLVM.LLVM --exact --source winget --scope user` failed with "No applicable installer found." The published installer is an MSI, which requires administrator approval. No compiler was installed and the emulator was not compiled. No device was flashed.
+
+Tests:
+
+- Existing commissioning tests in the full suite. The new C file was not compiled.
+
+Limitations:
+
+- Board-specific firmware is not written until the boards are identified.
+- The host emulator source is present and has not been compiled on this machine.
+
+Next action: DAY-017, the Grand Demonstration.
+
+## DAY-017 — Grand Demonstration
+
+Status: COMPLETE
+
+Commit: `a1ea9f39fe44b5c3bcdb37f093ccae06ff964c54`
+
+Implementation:
+
+- `grand_demonstration` starts from `recovery_contract(separate=False, reserve=1)`, generates admissible edits, and keeps the first contract whose certificate says repeated recovery is feasible.
+- It executes that contract through `kcp_backend.py` as a separate process, with the certified correction and the declared relapse, then exports and verifies a `.kcpp` package.
+- The report says `simulation` true, `authorized` false, and `physical_execution_proved` false.
+
+Tests:
+
+- `tests/test_grand_demonstration.py`
+
+Limitations:
+
+- This is a simulation. It is not a physical experiment.
+- The Rust package check runs when `verifiers/rust/target/release/klein-verifier-rs.exe` is already built. The test run found that binary and required its verdict to agree.
+
+Next action: DAY-018, full adversarial qualification.
+
+## DAY-018 — Full adversarial qualification
+
+Status: COMPLETE
+
+Commit: recorded with the ledger commit. The suite ran on `a1ea9f39fe44b5c3bcdb37f093ccae06ff964c54`.
+
+Commands and results:
+
+- `py -3.12 -m pytest -q --tb=line` with `PYTHONPATH=src`: 594 passed, 3 skipped, 42.72s. The skips are `test_full_positive_vectors`, `test_full_negative_vectors`, and `test_conformance_summary`, which stay skipped unless `--full-conformance` is set.
+- `cargo test --locked --offline --manifest-path verifiers/rust/Cargo.toml`: 14 library tests and 13 cross-language fixture tests passed.
+- `py -3.12 -m ruff check` on the paths in `.github/workflows/ci.yml`: passed.
+- `ruff check src tests` reports existing findings in files outside that CI command, including `src/klein/common/errors.py`. Those findings were not introduced by this queue and were not changed.
+- Full `mypy src/klein` was not green before this work and was not used as a new gate.
+
+Limitations:
+
+- GitHub Actions for the commits after `a56b2340fe17ef1000ae7aba033f73f651c8291c` start when those commits are pushed. The local commands above are the qualification record.
+- The three conformance skips are the historical full-suite gates.
+
+Next action: DAY-019, the release candidate.
+
+## DAY-019 — Final release candidate
+
+Status: COMPLETE
+
+Commit: `cc671c0ccf4003de4dcfef46e9a9370c9403ec5d`
+
+Implementation:
+
+- `docs/RELEASE_1.0.0a3.md` describes the candidate, the build, and the Windows installer. It does not replace `RELEASE_NOTES.md` or move `v1.0.0a2`.
+- A setup built from the committed tree was installed with `PYTHONPATH` unset. The installed tree imported the design generator, the table importer, and the grand demonstration, and the packaged Rust verifier accepted `verify-mldsa`. Uninstall left `%LOCALAPPDATA%\Klein\projects\preserved.txt` in place.
+- The local setup SHA-256 is `537eb28f465604fbf2b2e6be59b77db3e6ea18c948a60d2f1dfabed84cfc5a25`. The binary is not in git.
+- Pull request #1 is updated and left open. It is not merged.
+
+Limitations:
+
+- The author decides merge and publication. No tag was created.
+- The installer is unsigned.
+- Bytecode created by the embedded interpreter can remain after uninstall. The installed files and the application directory's tracked payload are removed.
+- The First Contact emulator source is not compiled, because the LLVM installer requires administrator approval.
+- The checksums in `docs/A3_CANDIDATE_CHECKSUMS.txt` still describe archives built from `970d6e7`. They are not the checksums of this commit.
+
+Next action: author review. Do not merge to main and do not publish a release until that review.
