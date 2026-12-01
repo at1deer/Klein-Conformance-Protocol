@@ -51,3 +51,19 @@ If the host process restarts with a submit that has no acknowledgment, and the
 operation was not safe to retry, the session is `unknown` until something
 other than the host's last software state reconciles it. The host does not
 assume the material returned to the last recorded state.
+
+## Independent implementations
+
+A backend is interchangeable when it speaks this message set and does not need
+the Python simulator. The reference host can launch one with:
+
+```text
+python -m klein.tools.backend_conformance --output DIR --command BACKEND serve-backend
+```
+
+The command receives the scenario path as its final argument. The current
+independent implementation is `klein-verifier-rs serve-backend`. It is a Rust
+program. The Python process `python -m klein.runtime.agent` and the in-process
+device are separate implementations of the same contract. Agreement of those
+three on one host session is the conformance check. A modeled observation
+remains modeled; this protocol does not turn it into a measurement.

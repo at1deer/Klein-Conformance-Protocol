@@ -236,6 +236,30 @@ Limitations:
 - Duplicate JSON keys inside a platform journal are rejected by Python's parser and are not separately detected by the Rust fixture parser, which uses `serde_json`.
 - Certificate replay inside the Rust binding check compares digests and step structure. It does not search for another plan.
 
-## NIGHT-009 through NIGHT-018
+## NIGHT-009 — One host, three backends
+
+Status: COMPLETE WITH DECLARED SCOPE
+
+Commit: recorded after this checkpoint is created.
+
+Implementation:
+
+- `specs/wire/kcp-wire-v1.md` now states how a third-party process joins the reference host. The scenario path is the final argument. Modeled observations stay modeled.
+- `python -m klein.tools.backend_conformance` runs the reference recovery scenario against an in-process device or a command.
+- `klein-verifier-rs serve-backend` is a Rust device. It applies the scenario contract and does not call the Python simulator.
+- The Python subprocess agent remains a second implementation. The host session code is shared.
+
+Tests:
+
+- `tests/test_backend_interoperability.py` runs the same recovery scenario on the in-process device, the Python agent, and the Rust agent. All three complete and report the same examiner symbol.
+- Locked Cargo suite: 22 passed, including the protocol-rejection test.
+- Full Python suite: 535 passed, 3 skipped, on Windows/Python 3.12.
+
+Limitations:
+
+- The independent backend implements the discrete contract carried in the scenario. It does not emulate DMF electrical faults or a network transport.
+- There is no generated client library for languages other than the Rust server and the Python host. The wire specification is the contract those clients must follow.
+
+## NIGHT-010 through NIGHT-018
 
 Status: NOT STARTED

@@ -645,7 +645,7 @@ fn disclosed_channels(contract: &Value) -> Vec<String> {
     channels
 }
 
-fn apply_action(
+pub(crate) fn apply_action(
     contract: &Value,
     worlds: &BTreeSet<String>,
     action_name: &str,
@@ -1152,7 +1152,7 @@ fn examiner_or_controller(contract: &Value, state: &str) -> String {
     state_field(contract, state, "controller_observation")
 }
 
-fn state_field(contract: &Value, state: &str, field: &str) -> String {
+pub(crate) fn state_field(contract: &Value, state: &str, field: &str) -> String {
     contract
         .get("states")
         .and_then(Value::as_array)

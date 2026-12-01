@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
+use klein_verifier_rs::backend::{serve, Device};
 use klein_verifier_rs::bundle::{
     verification_summary, verify_bundle_result_with_options, VerifyOptions,
 };
@@ -21,6 +22,9 @@ enum Command {
         fixture_index: PathBuf,
         #[arg(long)]
         json: bool,
+    },
+    ServeBackend {
+        scenario: PathBuf,
     },
     VerifyPlatform {
         fixture: PathBuf,
@@ -66,6 +70,12 @@ fn main() -> anyhow::Result<()> {
             if summary.failed > 0 {
                 anyhow::bail!("fixture verification failed");
             }
+        }
+        Command::ServeBackend { scenario } => {
+            let text = std::fs::read_to_string(&scenario)?;
+            let value: serde_json::Value = serde_json::from_str(&text)?;
+            let mut device = Device::load(value).map_err(anyhow::Error::msg)?;
+            serve(&mut device)?;
         }
         Command::VerifyPlatform { fixture } => {
             let text = std::fs::read_to_string(&fixture)?;

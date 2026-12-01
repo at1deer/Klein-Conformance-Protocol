@@ -75,10 +75,11 @@ class _Lines:
 
 
 class SubprocessBackend:
-    def __init__(self, scenario_path: Path):
+    def __init__(self, scenario_path: Path, command: list[str] | None = None):
         self.scenario_path = scenario_path
+        argv = command if command is not None else [sys.executable, "-m", "klein.runtime.agent", str(scenario_path)]
         self.proc = subprocess.Popen(
-            [sys.executable, "-m", "klein.runtime.agent", str(scenario_path)],
+            argv,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
