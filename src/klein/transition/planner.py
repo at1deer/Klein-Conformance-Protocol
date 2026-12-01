@@ -71,6 +71,7 @@ class Meter:
     expansions: int = 0
     beliefs: set[tuple[str, ...]] = field(default_factory=set)
     hit_deadline: bool = False
+    rejected_roots: set[str] = field(default_factory=set)
 
     def tick(self, belief: tuple[str, ...], contract: TransitionContract) -> None:
         limits = contract.search_limits
@@ -105,10 +106,7 @@ def solve_contract(contract: TransitionContract) -> SearchResult:
         return SearchResult("infeasible", _certificate(contract, meter, None, "exhausted", complete=True))
     memo: Memo = {}
     try:
-        policy = _search(contract, initial_worlds(contract), prepared, 0, "primary", meter, memo)
-        reason: Literal["found", "exhausted", "deadline_exhausted"] = "found" if policy is not None else "exhausted"
-        if policy is None and meter.hit_deadline:
-            reason = "deadline_exhausted"
+        policy, reason = _primary_policy(contract, prepared, meter, memo)
         certificate = _certificate(contract, meter, policy, reason, complete=True, prepared=prepared)
     except SearchLimited as exc:
         return SearchResult(
@@ -116,6 +114,56 @@ def solve_contract(contract: TransitionContract) -> SearchResult:
             _limit_certificate(contract, meter, exc.reason, prepared),
         )
     return SearchResult(certificate.status, certificate)
+
+
+def _primary_policy(
+    contract: TransitionContract,
+    prepared: tuple[int, ...],
+    meter: Meter,
+    memo: Memo,
+) -> tuple[PolicyNode | None, Literal["found", "exhausted", "deadline_exhausted"]]:
+    """Search for a primary policy, and keep looking when recovery is mandatory.
+
+    The first policy that reaches the goal can still fail the merged examiner
+    requirement. That result is retained as a fallback. It is not reported as
+    infeasible while another bounded candidate remains.
+    """
+
+    worlds = initial_worlds(contract)
+    fallback: PolicyNode | None = None
+    while True:
+        found = _search(contract, worlds, prepared, 0, "primary", meter, memo)
+        if found is None:
+            policy = fallback
+            if policy is None and meter.hit_deadline:
+                return None, "deadline_exhausted"
+            return policy, "found" if policy is not None else "exhausted"
+        if contract.recovery_requirement != "required" or _recovery_admissible(contract, found, meter, memo):
+            return found, "found"
+        fallback = found
+        if found.action is None or found.action in meter.rejected_roots:
+            return found, "found"
+        meter.rejected_roots.add(found.action)
+
+
+def _recovery_admissible(
+    contract: TransitionContract,
+    policy: PolicyNode,
+    meter: Meter,
+    memo: Memo,
+) -> bool:
+    """Use the merged examiner transcript, not one terminal belief."""
+
+    traced = policy_terminals(contract, policy, initial_worlds(contract))
+    if not protection_holds(contract, traced) or contract.examiner is None:
+        return False
+    initial = budget_tuple(contract.examiner_resource_order(), contract.examiner.budget)
+    for _observation, _information, group in group_histories(contract, traced):
+        case = _search(contract, group, initial, 0, "examiner", meter, memo)
+        status, _singleton = _classify(contract, group, initial, case, meter, memo)
+        if status != "feasible":
+            return False
+    return True
 
 
 def _search(
@@ -131,7 +179,14 @@ def _search(
     meter.tick(encoded, contract)
     key = (controller, encoded, budget, steps)
     if key in memo:
-        return memo[key]
+        cached = memo[key]
+        if not (
+            steps == 0
+            and controller == "primary"
+            and cached is not None
+            and cached.action in meter.rejected_roots
+        ):
+            return cached
     deadline = contract.deadline if controller == "primary" else _examiner_deadline(contract)
     if _is_goal(contract, worlds, controller):
         if controller == "primary" and not _primary_terminal_allowed(contract, worlds, meter, memo):
@@ -150,6 +205,8 @@ def _search(
         key=lambda action: (sum(action.cost.values()), action.name),
     )
     for action in actions:
+        if steps == 0 and controller == "primary" and action.name in meter.rejected_roots:
+            continue
         branches = apply_action(contract, worlds, action.name)
         if branches is None:
             continue

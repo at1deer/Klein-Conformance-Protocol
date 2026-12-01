@@ -38,7 +38,7 @@ Findings:
 
 Limitations:
 
-- The primary search can still return the first locally recoverable policy. The certificate then reports the merged examiner view. It does not enumerate every alternative primary policy.
+- NIGHT-017 changed the required-recovery search. It no longer stops at the first locally recoverable primary policy. See that entry.
 - Optimality remains `feasible_not_optimal`. Infeasibility remains unproved.
 
 ## NIGHT-002 — The certificate must bind the executable
@@ -425,6 +425,30 @@ Limitations:
 - This is not a device driver. No port is opened, no high voltage is enabled, and no equipment is purchased.
 - OpenDrop command streams remain planning artifacts. The vendor protocol is not treated as verified.
 
-## NIGHT-017 through NIGHT-018
+## NIGHT-017 — Required recovery searches past the first primary success
+
+Status: COMPLETE WITH DECLARED SCOPE
+
+Commit: recorded after this checkpoint is created.
+
+Implementation:
+
+- When recovery is required, a primary policy is accepted only if the merged examiner transcript can recover. The check uses the same history grouping as the certificate, not the separate terminal beliefs.
+- A rejected policy is remembered. The search tries the next root action. If every primary success fails the examiner, the certificate keeps that result and does not call it infeasible. A search limit stays `resource_limit`.
+- The test model has a cheap `finish` that reaches both goals under one examiner observation and a longer `mark` then `separate` policy that preserves recovery. An exhaustive oracle in the test file, which does not import the planner, finds `mark` and rejects `finish`.
+
+Tests:
+
+- `tests/test_recovery_search.py`
+- Examiner information tests and the transition engine.
+- Full Python suite, including the Rust verifier tests: 553 passed, 3 skipped, on Windows/Python 3.12. The three skips are the existing conformance skips.
+
+Limitations:
+
+- The extra search rejects a completed policy and continues at the next root action. It does not enumerate every continuation under the same root.
+- The exhaustive oracle covers this contract. It is not a general randomized fuzzer.
+- `infeasibility_independently_proved` remains false.
+
+## NIGHT-018
 
 Status: NOT STARTED
