@@ -188,6 +188,29 @@ Limitations:
 - Historical `.kcprun` `overall_status` likewise remains the structural and signed-conformance result. External authorization is `authorization_status`.
 - Only Ed25519 has a verifier. Other algorithms fail closed with no fallback.
 
-## NIGHT-007 through NIGHT-018
+## NIGHT-007 — The locked Rust suite actually ran
+
+Status: COMPLETE
+
+Commit: recorded after this checkpoint is created.
+
+Implementation:
+
+- The official user-level toolchain was already installed at `%USERPROFILE%\.cargo\bin`. `rustc` 1.95.0 was not on `PATH`, so a new install was unnecessary.
+- `cargo test --locked --manifest-path verifiers/rust/Cargo.toml` passed: 8 library tests and 13 cross-language tests.
+- The Python Rust tests now find that user install, put its directory on the subprocess path, and pass `--locked`.
+
+Tests:
+
+- Locked Cargo suite: 21 passed.
+- `tests/test_rust_verifier.py` and `tests/test_rust_python_verifier_parity.py` passed instead of skipping.
+- Full Python suite: 531 passed, 3 skipped, on Windows/Python 3.12. The three remaining skips are pre-existing conformance skips.
+
+Limitations:
+
+- This run covers the existing historical verifier. It does not yet verify transition certificates, execution journals, or platform bundles. That is NIGHT-008.
+- A machine with no user-level Cargo install still skips these tests. No toolchain was downloaded during this ticket.
+
+## NIGHT-008 through NIGHT-018
 
 Status: NOT STARTED

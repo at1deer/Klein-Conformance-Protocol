@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -42,6 +43,11 @@ CORE_BINDINGS = {
 def _cargo() -> str:
     cargo = shutil.which("cargo")
     if cargo is None:
+        candidate = Path.home() / ".cargo" / "bin" / ("cargo.exe" if sys.platform == "win32" else "cargo")
+        if candidate.is_file():
+            cargo = str(candidate)
+            os.environ["PATH"] = str(candidate.parent) + os.pathsep + os.environ.get("PATH", "")
+    if cargo is None:
         pytest.skip("cargo is not available")
     return cargo
 
@@ -51,6 +57,7 @@ def _rust_result() -> dict:
         [
             _cargo(),
             "run",
+            "--locked",
             "--manifest-path",
             str(RUST_MANIFEST),
             "--",
