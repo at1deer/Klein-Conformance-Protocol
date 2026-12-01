@@ -19,7 +19,6 @@ from klein.platform.bundle import (
     MAX_ARCHIVE_BYTES,
     MAX_COMPRESSION_RATIO,
     MAX_MEMBER_BYTES,
-    MAX_MEMBERS,
     MAX_UNCOMPRESSED_BYTES,
     file_digest,
 )
@@ -34,6 +33,21 @@ from klein.transition.model import (
 )
 
 PACKAGE_VERSION = "klein.execution.package.v1"
+SIGNATURE_VERSION = "klein.execution.package.signature.v1"
+PACKAGE_MAX_MEMBERS = 18
+_PACKED_TRUST = "a trust anchor packed by the producer does not authorize the package"
+_UNSIGNED = "the package has no signed manifest"
+_NO_POLICY = "no external trust policy was applied"
+_NEEDS_SIGNATURE = "an external trust policy cannot authorize a package that has no signed manifest"
+_POLICY_UNREADABLE = "the external trust policy could not be read"
+_POLICY_INVALID = "the external trust policy was not applied"
+_PROFILE_MISMATCH = "cryptographic profile does not match the signature algorithm; no fallback is applied"
+_SIGNATURE_UNRECOGNIZED = "package signature schema is not recognized"
+_PROFILES = {
+    "Ed25519": "klein.crypto.profile.ed25519.v1",
+    "ML-DSA-44": "klein.crypto.profile.mldsa44.v1",
+}
+_IGNORED_MEMBERS = {"manifest.json", "trust_policy.json", "signature.json"}
 ROLE_FILES = {
     "contract": "contract.json",
     "certificate": "certificate.json",
@@ -90,15 +104,29 @@ def write_package(destination: Path, members: dict[str, bytes]) -> None:
     }
     payload = {ROLE_FILES[role]: body for role, body in members.items()}
     payload["manifest.json"] = json.dumps(manifest, sort_keys=True, indent=2).encode("utf-8") + b"\n"
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        for name in sorted(payload):
-            if not _safe_name(name):
-                raise PackageError(f"refusing to pack unsafe path {name}")
-            archive.writestr(name, payload[name])
+    _write_archive(destination, payload)
 
 
-def verify_package(path: Path) -> dict[str, Any]:
+def sign_package(path: Path, *, profile: str, private_key: Any, key_id: str) -> dict[str, Any]:
+    """Sign the package manifest. The signature does not authorize the package."""
+
+    from klein.crypto.agility import sign_payload
+
+    files = _read(path)
+    if "signature.json" in files:
+        raise PackageError("the package already carries a signature")
+    manifest = _manifest(files)
+    document = {
+        "schema_version": SIGNATURE_VERSION,
+        "key_id": key_id,
+        **sign_payload(profile, private_key, manifest),
+    }
+    files["signature.json"] = json.dumps(document, sort_keys=True, indent=2).encode("utf-8") + b"\n"
+    _write_archive(path, files)
+    return document
+
+
+def verify_package(path: Path, trust_policy: Path | None = None) -> dict[str, Any]:
     """Return a separate verdict for each supported package claim."""
 
     claims: list[dict[str, str]] = []
@@ -142,20 +170,22 @@ def verify_package(path: Path) -> dict[str, Any]:
         add("raw_log", "not_evaluated", "a raw log is carried and is not a verified observation")
     else:
         add("raw_log", "not_evaluated", "no raw log was packed")
-    if "trust_policy.json" in files:
-        add("authorization", "rejected", "a trust anchor packed by the producer does not authorize the package")
-    else:
-        add("authorization", "not_evaluated", "no external trust policy was applied")
-    return _result(claims, certificate_claims)
+    authorized = _authorization(add, files, manifest, claims, trust_policy)
+    return _result(claims, certificate_claims, authorized=authorized)
 
 
-def _result(claims: list[dict[str, str]], certificate_claims: list[dict[str, str]]) -> dict[str, Any]:
-    rejected = any(claim["verdict"] == "rejected" for claim in claims)
+def _result(
+    claims: list[dict[str, str]],
+    certificate_claims: list[dict[str, str]],
+    *,
+    authorized: bool = False,
+) -> dict[str, Any]:
+    rejected = any(_structural_rejection(claim) for claim in claims)
     return {
         "ok": not rejected,
         "schema_version": PACKAGE_VERSION,
         "physical_execution_proved": False,
-        "authorized": False,
+        "authorized": authorized,
         "claims": claims,
         "certificate_claims": certificate_claims,
     }
@@ -167,12 +197,12 @@ def _read(path: Path) -> dict[str, bytes]:
     files: dict[str, bytes] = {}
     with zipfile.ZipFile(path) as archive:
         infos = archive.infolist()
-        if len(infos) > MAX_MEMBERS:
+        if len(infos) > PACKAGE_MAX_MEMBERS:
             raise PackageError("archive exceeds the member limit")
         if len(infos) != len({info.filename for info in infos}):
             raise PackageError("duplicate archive member")
         total = 0
-        allowed = set(ROLE_FILES.values()) | {"manifest.json", "trust_policy.json"}
+        allowed = set(ROLE_FILES.values()) | _IGNORED_MEMBERS
         for info in infos:
             if not _safe_name(info.filename) or info.filename not in allowed:
                 raise PackageError("unexpected or unsafe archive member")
@@ -215,7 +245,7 @@ def _digest_claim(add: Any, manifest: dict[str, Any], files: dict[str, bytes]) -
         if entry.get("file") != name or name not in files or entry.get("sha256") != file_digest(files[name]):
             add("member_digests", "rejected", f"{role} bytes do not match the manifest")
             return
-    packed = {name for name in files if name not in {"manifest.json", "trust_policy.json"}}
+    packed = {name for name in files if name not in _IGNORED_MEMBERS}
     declared = {ROLE_FILES[role] for role in listed}
     if packed != declared:
         add("member_digests", "rejected", "the archive and the manifest do not list the same records")
@@ -415,6 +445,121 @@ def _session_ids(payload: bytes) -> set[str]:
         if isinstance(body, dict) and isinstance(body.get("session_id"), str):
             found.add(body["session_id"])
     return found
+
+
+def _write_archive(destination: Path, payload: dict[str, bytes]) -> None:
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for name in sorted(payload):
+            if not _safe_name(name):
+                raise PackageError(f"refusing to pack unsafe path {name}")
+            archive.writestr(name, payload[name])
+
+
+def _structural_rejection(claim: dict[str, str]) -> bool:
+    if claim["verdict"] != "rejected":
+        return False
+    if claim["name"] in {"authorization", "signature"}:
+        return claim["name"] == "authorization" and claim["reason"] == _PACKED_TRUST
+    return True
+
+
+def _authorization(
+    add: Any,
+    files: dict[str, bytes],
+    manifest: dict[str, Any],
+    claims: list[dict[str, str]],
+    trust_policy: Path | None,
+) -> bool:
+    if "trust_policy.json" in files:
+        add("signature", "not_evaluated", _UNSIGNED if "signature.json" not in files else "a packed trust anchor is not a signature")
+        add("authorization", "rejected", _PACKED_TRUST)
+        return False
+    if "signature.json" not in files:
+        add("signature", "not_evaluated", _UNSIGNED)
+        add("authorization", "not_evaluated", _NO_POLICY if trust_policy is None else _NEEDS_SIGNATURE)
+        return False
+    try:
+        document = parse_ijson(files["signature.json"].decode("utf-8"))
+        enforce_json_depth(document)
+    except (UnicodeError, ValueError):
+        document = None
+    if not _signature_shape(document):
+        add("signature", "rejected", _SIGNATURE_UNRECOGNIZED)
+        add("authorization", "rejected", _SIGNATURE_UNRECOGNIZED)
+        return False
+    policy, policy_reason = _load_policy(trust_policy)
+    if policy is None:
+        add("signature", "not_evaluated", policy_reason)
+        add("authorization", "not_evaluated", policy_reason)
+        return False
+    assert isinstance(document, dict)
+    reason = _check_signature(document, manifest, policy)
+    if reason is not None:
+        add("signature", "rejected", reason)
+        add("authorization", "rejected", reason)
+        return False
+    add("signature", "established", "verified")
+    from klein.platform.bundle import authorize_external
+
+    authorized, authorization = authorize_external(
+        policy,
+        document,
+        {claim["name"]: "pass" if claim["verdict"] == "established" else "fail" for claim in claims},
+    )
+    add("authorization", "established" if authorized else "rejected", authorization)
+    return authorized
+
+
+def _signature_shape(document: Any) -> bool:
+    if not isinstance(document, dict) or document.get("schema_version") != SIGNATURE_VERSION:
+        return False
+    return all(isinstance(document.get(field), str) and document[field] for field in ("key_id", "crypto_profile", "signature_algorithm", "signature"))
+
+
+def _load_policy(path: Path | None) -> tuple[dict[str, Any] | None, str]:
+    if path is None:
+        return None, _NO_POLICY
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return None, _POLICY_UNREADABLE
+    try:
+        value = parse_ijson(text)
+        enforce_json_depth(value)
+    except (UnicodeError, ValueError):
+        return None, _POLICY_INVALID
+    if not isinstance(value, dict):
+        return None, _POLICY_INVALID
+    return value, ""
+
+
+def _check_signature(document: dict[str, Any], manifest: dict[str, Any], policy: dict[str, Any]) -> str | None:
+    from klein.crypto.agility import verify_payload
+
+    algorithm = document["signature_algorithm"]
+    if not isinstance(algorithm, str) or algorithm == "none":
+        return "unsigned or unlabeled signature is rejected"
+    allowed = policy.get("allowed_algorithms") or []
+    if algorithm not in allowed:
+        return f"algorithm {algorithm} is not authorized by the external policy; no fallback is applied"
+    expected = _PROFILES.get(algorithm)
+    if expected is None or document.get("crypto_profile") != expected:
+        return _PROFILE_MISMATCH
+    public_key = ""
+    found = False
+    for item in policy.get("trusted_keys") or []:
+        if isinstance(item, dict) and item.get("key_id") == document["key_id"] and isinstance(item.get("public_key"), str):
+            public_key = item["public_key"]
+            found = True
+            break
+    if not found:
+        return "signing key is not in the external trust policy"
+    try:
+        verify_payload(str(document["crypto_profile"]), public_key, str(document["signature"]), manifest)
+    except ValueError:
+        return "signature did not verify"
+    return None
 
 
 def _safe_name(name: str) -> bool:

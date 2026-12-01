@@ -18,7 +18,7 @@ use crate::platform::{parse_strict_json, verify_binding_documents, verify_record
 
 const PACKAGE_VERSION: &str = "klein.execution.package.v1";
 const MAX_ARCHIVE_BYTES: u64 = 8_000_000;
-const MAX_MEMBERS: usize = 16;
+const MAX_MEMBERS: usize = 18;
 const MAX_MEMBER_BYTES: u64 = 2_000_000;
 const MAX_UNCOMPRESSED_BYTES: u64 = 8_000_000;
 const MAX_COMPRESSION_RATIO: f64 = 100.0;
@@ -54,20 +54,20 @@ pub fn verify_package(path: &Path, trust_policy: Option<&Path>) -> Value {
             "rejected",
             "historical bundle formats are not reinterpreted as an execution package",
         );
-        return report(&claims, &certificate_claims);
+        return report(&claims, &certificate_claims, false);
     }
     let files = match read_archive(path) {
         Ok(files) => files,
         Err(reason) => {
             add(&mut claims, "archive", "rejected", &reason);
-            return report(&claims, &certificate_claims);
+            return report(&claims, &certificate_claims, false);
         }
     };
     let manifest = match manifest_of(&files) {
         Ok(manifest) => manifest,
         Err(reason) => {
             add(&mut claims, "archive", "rejected", &reason);
-            return report(&claims, &certificate_claims);
+            return report(&claims, &certificate_claims, false);
         }
     };
     add(
@@ -78,7 +78,7 @@ pub fn verify_package(path: &Path, trust_policy: Option<&Path>) -> Value {
     );
     if let Err(reason) = digest_claim(&manifest, &files) {
         add(&mut claims, "member_digests", "rejected", &reason);
-        return report(&claims, &certificate_claims);
+        return report(&claims, &certificate_claims, false);
     }
     add(
         &mut claims,
@@ -96,7 +96,7 @@ pub fn verify_package(path: &Path, trust_policy: Option<&Path>) -> Value {
                 "not_evaluated",
                 "the records did not validate",
             );
-            return report(&claims, &certificate_claims);
+            return report(&claims, &certificate_claims, false);
         }
     };
     let models_ready = link_contract(&mut claims, &mut certificate_claims, &loaded);
@@ -170,43 +170,36 @@ pub fn verify_package(path: &Path, trust_policy: Option<&Path>) -> Value {
     } else {
         add(&mut claims, "raw_log", "not_evaluated", "no raw log was packed");
     }
-    if files.contains_key("trust_policy.json") {
-        add(
-            &mut claims,
-            "authorization",
-            "rejected",
-            "a trust anchor packed by the producer does not authorize the package",
-        );
-    } else if let Some(policy_path) = trust_policy {
-        let reason = match std::fs::read_to_string(policy_path) {
-            Ok(text) => match parse_json(&text) {
-                Ok(_) => "an external trust policy cannot authorize a package that has no signed manifest",
-                Err(_) => "the external trust policy was not applied",
-            },
-            Err(_) => "the external trust policy could not be read",
-        };
-        add(&mut claims, "authorization", "not_evaluated", reason);
-    } else {
-        add(
-            &mut claims,
-            "authorization",
-            "not_evaluated",
-            "no external trust policy was applied",
-        );
-    }
-    report(&claims, &certificate_claims)
+    let authorized = package_auth::apply(&mut claims, &files, &manifest, trust_policy);
+    report(&claims, &certificate_claims, authorized)
 }
 
-fn report(claims: &[Value], certificate_claims: &[Value]) -> Value {
-    let rejected = claims.iter().any(|claim| claim["verdict"] == "rejected");
+#[path = "package_auth.rs"]
+mod package_auth;
+
+fn report(claims: &[Value], certificate_claims: &[Value], authorized: bool) -> Value {
+    let rejected = claims.iter().any(structural_rejection);
     json!({
         "ok": !rejected,
         "schema_version": PACKAGE_VERSION,
         "physical_execution_proved": false,
-        "authorized": false,
+        "authorized": authorized,
         "claims": claims,
         "certificate_claims": certificate_claims,
     })
+}
+
+fn structural_rejection(claim: &Value) -> bool {
+    if claim["verdict"] != "rejected" {
+        return false;
+    }
+    match claim["name"].as_str() {
+        Some("signature") => false,
+        Some("authorization") => {
+            claim["reason"] == "a trust anchor packed by the producer does not authorize the package"
+        }
+        _ => true,
+    }
 }
 
 fn add(claims: &mut Vec<Value>, name: &str, verdict: &str, reason: &str) {
@@ -233,7 +226,7 @@ fn read_archive(path: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
     let allowed: BTreeSet<&str> = ROLES
         .iter()
         .map(|(_, name)| *name)
-        .chain(["manifest.json", "trust_policy.json"])
+        .chain(["manifest.json", "trust_policy.json", "signature.json"])
         .collect();
     for index in 0..archive.len() {
         let mut member = archive.by_index(index).map_err(|error| error.to_string())?;
@@ -338,7 +331,7 @@ fn digest_claim(manifest: &Value, files: &BTreeMap<String, Vec<u8>>) -> Result<(
         .collect();
     let packed: BTreeSet<&str> = files
         .keys()
-        .filter(|name| name.as_str() != "manifest.json" && name.as_str() != "trust_policy.json")
+        .filter(|name| !matches!(name.as_str(), "manifest.json" | "trust_policy.json" | "signature.json"))
         .map(String::as_str)
         .collect();
     if packed != declared {

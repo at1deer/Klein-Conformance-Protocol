@@ -151,7 +151,7 @@ def _dispatch(args: argparse.Namespace) -> dict[str, Any]:
         return api.recover(args.certificate, args.observation)
     if args.command == "verify":
         if args.path.suffix.lower() == ".kcpp":
-            return api.verify_package(args.path)
+            return api.verify_package(args.path, args.trust_policy)
         if args.contract is not None:
             return api.verify_certificate(args.contract, args.path)
         return api.verify_bundle(args.path, args.trust_policy)

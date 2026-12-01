@@ -425,10 +425,10 @@ def verify_certificate(contract_path: Path, certificate_path: Path) -> dict[str,
     )
 
 
-def verify_package(path: Path) -> dict[str, Any]:
+def verify_package(path: Path, trust_policy: Path | None = None) -> dict[str, Any]:
     from klein.platform.package import verify_package as _verify
 
-    report = _verify(path)
+    report = _verify(path, trust_policy)
     ok = bool(report.pop("ok"))
     return _result(ok, EXIT_OK if ok else EXIT_REJECTED, **report)
 
