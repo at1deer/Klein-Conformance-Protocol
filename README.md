@@ -36,6 +36,15 @@ This repository is a public alpha for the KCP core evidence and execution stack.
 The current alpha verifies evidence artifacts and declared bindings. It does **not** prove physical
 execution.
 
+## Platform line (1.0.0a3)
+
+Development on `development/kcp-platform` adds the `klein` command, a general
+transition planner, a host runtime, and reference substrates. The command
+sequence and the limits of that work are in [docs/PLATFORM.md](docs/PLATFORM.md)
+and [docs/DEVELOPMENT_LEDGER.md](docs/DEVELOPMENT_LEDGER.md). Those commands
+do not change the v1.0.0a2 evidence claims above, and they do not certify a
+physical device.
+
 ## What KCP Currently Does
 
 - validates `.klein` Project v1 and `.kleinc` Container v1 artifacts;

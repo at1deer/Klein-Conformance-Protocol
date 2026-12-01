@@ -1,0 +1,75 @@
+"""Optional local MCP-style tool server.
+
+Tools expose the same bounded operations as the HTTP API. They cannot arm
+hardware, replace the external trust policy, or suppress an emergency stop.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from typing import Any
+
+TOOLS = [
+    {"name": "list_profiles", "description": "List reference substrate profiles."},
+    {"name": "plan_contract", "description": "Plan a transition contract JSON object."},
+]
+
+
+def handle(message: dict[str, Any]) -> dict[str, Any]:
+    method = message.get("method")
+    request_id = message.get("id")
+    if method == "initialize":
+        return _reply(request_id, {"protocolVersion": "2025-06-18", "serverInfo": {"name": "klein", "version": "1.0.0a3"}, "capabilities": {"tools": {}}})
+    if method == "tools/list":
+        return _reply(request_id, {"tools": TOOLS})
+    if method == "tools/call":
+        return _reply(request_id, _call(message.get("params") or {}))
+    return _reply(request_id, None, {"code": -32601, "message": "method not found"})
+
+
+def _call(params: dict[str, Any]) -> dict[str, Any]:
+    name = params.get("name")
+    if name == "list_profiles":
+        return {"content": [{"type": "text", "text": "discrete, mechanical, dmf, composed"}]}
+    if name == "plan_contract":
+        import tempfile
+        from pathlib import Path
+
+        from klein.platform.api import plan_path
+
+        contract = (params.get("arguments") or {}).get("contract")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "contract.json"
+            path.write_text(json.dumps(contract), encoding="utf-8")
+            result = plan_path(path)
+        result.pop("certificate", None)
+        return {"content": [{"type": "text", "text": json.dumps({"status": result.get("status"), "physical_execution_proved": False})}]}
+    raise ValueError("tool is not available")
+
+
+def _reply(request_id: Any, result: Any, error: dict[str, Any] | None = None) -> dict[str, Any]:
+    payload: dict[str, Any] = {"jsonrpc": "2.0", "id": request_id}
+    if error is None:
+        payload["result"] = result
+    else:
+        payload["error"] = error
+    return payload
+
+
+def main() -> int:
+    for line in sys.stdin:
+        if not line.strip():
+            continue
+        try:
+            message = json.loads(line)
+            response = handle(message)
+        except (json.JSONDecodeError, ValueError) as exc:
+            response = _reply(None, None, {"code": -32600, "message": str(exc)[:200]})
+        sys.stdout.write(json.dumps(response) + "\n")
+        sys.stdout.flush()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,21 @@
+:root {
+  color: #1c1915;
+  background: #f4f1ea;
+  font-family: "Segoe UI", sans-serif;
+  font-size: 15px;
+}
+body { margin: 0; }
+header, main { padding: 16px 20px; }
+header { border-bottom: 1px solid #d9d3c7; display: flex; justify-content: space-between; align-items: baseline; }
+h1 { font-size: 20px; margin: 0; font-weight: 650; }
+.banner { color: #6b4f2a; }
+.layout { display: grid; grid-template-columns: 280px 1fr; gap: 16px; }
+section { background: white; border: 1px solid #e4ded2; padding: 14px; }
+button, select, input { font: inherit; }
+button { background: #243024; color: white; border: 0; padding: 6px 10px; margin: 0 6px 6px 0; }
+button.secondary { background: #5c6570; }
+label { display: block; margin: 8px 0; }
+#status { font-family: Consolas, monospace; white-space: pre-wrap; }
+table { border-collapse: collapse; width: 100%; }
+td, th { border-bottom: 1px solid #eee; text-align: left; padding: 4px; }
+@media (max-width: 800px) { .layout { grid-template-columns: 1fr; } }

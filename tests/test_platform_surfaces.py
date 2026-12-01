@@ -1,0 +1,61 @@
+"""Studio, design loop, and platform conformance."""
+
+from __future__ import annotations
+
+import json
+import threading
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from klein.ai.loop import run_design_loop
+from klein.ai.mcp_server import handle
+from klein.platform.conform import run_platform_conformance
+from klein.studio.server import StudioHandler
+
+
+def test_design_loop_revises_an_ambiguous_contract(tmp_path: Path) -> None:
+    report = run_design_loop(tmp_path)
+    assert report["ok"] is True
+    assert report["attempt_1"] == "ambiguous"
+    assert report["attempt_2"] == "feasible"
+    assert report["physical_execution_proved"] is False
+
+
+def test_conformance_does_not_award_hardware() -> None:
+    report = run_platform_conformance()
+    assert "KCP-Platform-Planning" in report["awarded"]
+    assert "KCP-Platform-Hardware" not in report["awarded"]
+    assert report["hardware_conformance"] == "not_awarded"
+
+
+def test_mcp_lists_profiles_and_does_not_expose_actuation() -> None:
+    listed = handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+    names = [tool["name"] for tool in listed["result"]["tools"]]
+    assert "list_profiles" in names
+    assert "arm_hardware" not in names
+
+
+def test_studio_serves_an_example_and_refuses_hardware(tmp_path: Path) -> None:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), StudioHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    port = server.server_address[1]
+    try:
+        with urlopen(f"http://127.0.0.1:{port}/api/v1/examples/discrete") as response:
+            payload = json.load(response)
+        assert payload["contract"]["profile"] == "klein.profile.discrete.v1"
+        request = Request(
+            f"http://127.0.0.1:{port}/api/v1/simulate",
+            data=json.dumps({"contract": payload["contract"], "operator_ack": True, "realization": "hardware_unvalidated"}).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        try:
+            urlopen(request)
+            raise AssertionError("hardware realization was accepted")
+        except HTTPError as exc:
+            refused = json.load(exc)
+        assert refused["ok"] is False
+    finally:
+        server.shutdown()

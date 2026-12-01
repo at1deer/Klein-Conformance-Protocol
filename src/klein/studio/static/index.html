@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Klein Studio</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header>
+    <h1>Klein Studio</h1>
+    <p class="banner">Simulation workspace. Hardware actuation is not enabled.</p>
+  </header>
+  <main class="layout">
+    <section>
+      <h2>Project</h2>
+      <label>Example <select id="example"></select></label>
+      <button id="load" type="button">Load example</button>
+      <h2>Budget</h2>
+      <div id="budgets"></div>
+      <button id="plan" type="button">Plan</button>
+      <button id="undo" class="secondary" type="button">Undo</button>
+      <label><input id="ack" type="checkbox"> Operator acknowledgement for simulation</label>
+      <button id="run" type="button">Simulate</button>
+    </section>
+    <section>
+      <h2>Status</h2>
+      <div id="status">No contract loaded.</div>
+      <h2>Contract</h2>
+      <table id="summary"></table>
+      <h2>Result</h2>
+      <div id="result"></div>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>

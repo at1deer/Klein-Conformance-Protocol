@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "klein-protocol"
-version = "1.0.0a2"
+version = "1.0.0a3"
 description = "A substrate conformance protocol for physical execution under uncertainty"
 readme = "README.md"
 license = "MIT"
@@ -93,12 +93,14 @@ klein-dmf-backend = "klein.tools.dmf_backend:main"
 klein-opendrop-backend = "klein.tools.opendrop_backend:main"
 klein-timestamp = "klein.tools.timestamp:main"
 klein-attestation = "klein.tools.attestation:main"
+klein = "klein.platform.cli:main"
+klein-studio = "klein.studio.server:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-klein = ["py.typed", "catalogs/*.json"]
+klein = ["py.typed", "catalogs/*.json", "studio/static/*"]
 
 [tool.mypy]
 python_version = "3.10"

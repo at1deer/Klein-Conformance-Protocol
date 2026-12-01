@@ -4,6 +4,17 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [1.0.0a3] — Platform development line
+
+- Add a unified `klein` command over the existing tools, a general finite
+  transition planner with independent replay, a host runtime, and a local
+  reference backend process.
+- Keep the withdrawal planner and the optical-path router as specialized
+  solvers. The twenty-site withdrawal examples remain in place.
+- Record preparation, recovery reserve, and search limits explicitly.
+  Simulation evidence stays distinct from physical validation, which is
+  outstanding. The v1.0.0a2 release is unchanged.
+
 ## [1.0.0a2] — The Last Equation planning and evidence alpha
 
 - Retain the scalar route planner and ship scoped transition-contract research,
