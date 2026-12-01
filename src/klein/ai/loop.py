@@ -22,19 +22,36 @@ _FAMILY = ((False, 1), (False, 2), (True, 1), (True, 2))
 
 
 def run_design_loop(output: Path) -> dict[str, Any]:
+    """Search the declared recovery family. The family is one input, not the search."""
+
+    contracts = [recovery_contract(separate=separate, reserve=reserve) for separate, reserve in _FAMILY]
+    metadata = [{"separate": separate, "reserve": reserve} for separate, reserve in _FAMILY]
+    report = search_contracts(output, contracts, metadata)
+    if report.get("selected") is not None:
+        report["ok"] = bool(report["ok"] and report["attempts"][0]["status"] != "feasible")
+    return report
+
+
+def search_contracts(
+    output: Path,
+    contracts: list[Any],
+    metadata: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Plan each supplied contract and execute the first one whose recovery repeats."""
+
     output.mkdir(parents=True, exist_ok=True)
+    notes = list(metadata or [{} for _item in contracts])
     attempts: list[dict[str, Any]] = []
     selected: dict[str, Any] | None = None
-    for index, (separate, reserve) in enumerate(_FAMILY, start=1):
+    for index, contract in enumerate(contracts, start=1):
         directory = output / f"attempt-{index}"
-        contract = recovery_contract(separate=separate, reserve=reserve)
         planned = _plan(directory, contract)
         record = {
             "index": index,
-            "separate": separate,
-            "reserve": reserve,
+            "contract_id": contract.contract_id,
             "status": planned.get("status"),
             "second_recovery_status": planned.get("second_recovery_status"),
+            **notes[index - 1],
         }
         attempts.append(record)
         if planned.get("status") == "feasible" and planned.get("second_recovery_status") == "feasible":
@@ -65,14 +82,13 @@ def run_design_loop(output: Path) -> dict[str, Any]:
         executable,
         directory,
         backend="inprocess",
-        true_initial="ready_l",
+        true_initial=selected["contract"].initial[0],
         operator_ack=True,
     )
     exported = export_run(directory, directory / "design.kcpb")
     bundle = verify_bundle(directory / "design.kcpb", Path(str(exported["trust_policy"])))
     ok = (
-        attempts[0]["status"] != "feasible"
-        and selected["status"] == "feasible"
+        selected["status"] == "feasible"
         and verified["ok"]
         and ran["ok"]
         and bundle["structural_ok"] is True
@@ -83,7 +99,11 @@ def run_design_loop(output: Path) -> dict[str, Any]:
         "attempts": attempts,
         "attempt_1": attempts[0]["status"],
         "attempt_2": attempts[1]["status"] if len(attempts) > 1 else None,
-        "selected": {"separate": selected["separate"], "reserve": selected["reserve"]},
+        "selected": {
+            "contract_id": selected["contract_id"],
+            "separate": selected.get("separate"),
+            "reserve": selected.get("reserve"),
+        },
         "verified": verified["reason"],
         "session_state": ran.get("session_state"),
         "export": {"bundle": str(directory / "design.kcpb"), "structural_ok": bundle["structural_ok"], "authorized": bundle["authorized"]},

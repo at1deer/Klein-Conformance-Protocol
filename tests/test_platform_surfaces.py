@@ -15,6 +15,19 @@ from klein.platform.conform import run_platform_conformance
 from klein.studio.server import StudioHandler
 
 
+def test_design_search_accepts_a_contract_that_is_not_in_the_recovery_family(tmp_path: Path) -> None:
+    from klein.ai.loop import search_contracts
+    from klein.transition.examples import conventional_probe, recovery_contract
+
+    report = search_contracts(tmp_path, [conventional_probe(), recovery_contract(separate=True, reserve=2)])
+    assert report["ok"] is True
+    assert report["attempts"][0]["contract_id"] == "conventional-probe"
+    assert report["attempts"][0]["second_recovery_status"] != "feasible"
+    assert report["selected"]["contract_id"] == "recovery-separated"
+    assert report["physical_execution_proved"] is False
+    assert report["export"]["authorized"] is False
+
+
 def test_design_loop_revises_an_ambiguous_contract(tmp_path: Path) -> None:
     report = run_design_loop(tmp_path)
     assert report["ok"] is True
