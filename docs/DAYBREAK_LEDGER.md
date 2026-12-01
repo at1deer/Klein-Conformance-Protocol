@@ -153,31 +153,49 @@ Limitations:
 
 Next action: DAY-006, run the public interfaces from an empty directory and a clean installation.
 
-## DAY-006 — A clean install can run the public recovery workflow
+## DAY-006 — An outside project can execute its own correction
 
-Status: PARTIAL
+Status: COMPLETE
 
-Commit: `0f2955577e67007792562f35a27bf321a7f5867d`
+Commit: `f6d8a60acb8284e04ecca238f9f3f37963b10d99`
 
 Implementation:
 
-- `klein init` now writes `implementation.json` and puts `contract_id` on the project, so a new project can be compiled and packed without hand-written JSON.
-- `klein simulate --uncertain-once` injects one uncertain acknowledgment. The session ends `unknown`. It does not become a completed execution.
-- The backend template is installed at `klein/sdk/kcp_backend.py`.
-- A clean virtual environment, with `PYTHONPATH` unset, installed the working tree and ran outside the repository: init a recovery project, plan, verify the certificate, compile, simulate, export `.kcpp`, verify that package in a second process, reject the uncertain run, and select `fix_left` for the disclosed observation `side_l`. `physical_execution_proved` stayed false and the package was not authorized.
+- `klein init` writes `implementation.json` and `contract_id`. `klein simulate --uncertain-once` ends `unknown`. The backend template is installed at `klein/sdk/kcp_backend.py`.
+- `klein run --backend-command` keeps one external process open. `--recover` executes the certified examiner policy on that process. `--disturb` sends the declared relapse and executes the second correction. The device accepts `disturb` only when the scenario sets `allow_disturbance`.
+- Examiner journal payloads carry the primary session id. The run writes `recovery_receipt.json` with the consumed recovery resources and the execution receipts.
+- A clean virtual environment, with `PYTHONPATH` unset, installed the working tree (local wheel `klein_protocol-1.0.0a3`, sha256 `9badf16d8352548c8dca36105803d4e42b1d81932ec8892ddcc6a208a8f0cbd8`, not a published artifact). In `%TEMP%\kcp-day006-ext-lab` the exercise authored a parcel-latch contract, copied the installed template to `latch_backend.py`, planned, verified, compiled, executed through that backend, disturbed `freed` back to `seated`, executed `free` a second time, exported `latch.kcpp`, and verified it in a separate process.
+- That package established archive, member digests, contract/certificate link, certificate replay, implementation binding, execution, session identity, examiner record, and recovery link. Recovery consumed 2 and both `free` receipts were present. `authorized` stayed false and `physical_execution_proved` stayed false.
 
 Tests:
 
+- `tests/test_external_latch.py`
+- `tests/test_sdk_backend.py`
 - `tests/test_public_cli_exercise.py`
-- The clean environment was `%TEMP%\kcp-day006-venv`, and the lab was `%TEMP%\kcp-day006-lab`.
+- `tests/test_execution_package.py`
+- `tests/test_examiner_runtime.py`
+- Clean environment `%TEMP%\kcp-day006-ext-venv`. Earlier built-in recovery lab: `%TEMP%\kcp-day006-venv` and `%TEMP%\kcp-day006-lab`.
+
+Counterexample:
+
+- A `disturb` message is an error, and the state does not change, when `allow_disturbance` is not true.
 
 Limitations:
 
-- The lab used the built-in recovery profile. It did not author a new substrate in the empty directory, and it did not execute through a backend the outside directory implemented.
-- Capability, HAIL, examiner journal, timestamp, and attestation records were absent from that package and were `not_evaluated`.
+- Capability, HAIL, observation-file, timestamp, attestation, and raw-log records were absent and `not_evaluated`.
+- The disturbance is the contract's declared relapse map. It is not a physical disturbance, and the observations stayed `modeled`.
 - The clean install was a local virtual environment, not a published wheel.
+- Rust still cannot open a `.kcpp` package. That is DAY-004R.
 
-Next action: copy the installed template into an empty project, point the host at it, and author one small contract there instead of only loading the built-in recovery profile.
+Next action: DAY-004R, independent Rust verification of `.kcpp` packages.
+
+## DAY-004R — Rust verifies a portable execution package
+
+Status: NOT STARTED
+
+Rust must open a `.kcpp` archive, validate its structure and member digests, reconstruct the semantic bindings, verify the supported execution and examiner records, and apply an external trust policy where one is supported. Timestamp and attestation evidence stay unverified. Historical `.kcprun` and `.kcpb` verification stays on its existing path.
+
+Next action: add a Rust package verifier and differential tests against the Python verifier, including adversarial mutations.
 
 ## DAY-007 through DAY-019
 
