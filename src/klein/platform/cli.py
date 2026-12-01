@@ -83,6 +83,10 @@ def _parser() -> argparse.ArgumentParser:
     export.add_argument("run_dir", type=Path)
     export.add_argument("--output", "-o", type=Path, required=True)
 
+    package = sub.add_parser("export-package", parents=[common], help="Pack a run directory into one .kcpp execution package.")
+    package.add_argument("run_dir", type=Path)
+    package.add_argument("--output", "-o", type=Path, required=True)
+
     sub.add_parser("doctor", parents=[common], help="Check that the local software stack imports.")
     demo = sub.add_parser("demo", parents=[common], help="Run the simulated flagship demonstration.")
     demo.add_argument("--output", "-o", type=Path, default=Path("flagship-out"))
@@ -126,11 +130,15 @@ def _dispatch(args: argparse.Namespace) -> dict[str, Any]:
     if args.command == "recover":
         return api.recover(args.certificate, args.observation)
     if args.command == "verify":
+        if args.path.suffix.lower() == ".kcpp":
+            return api.verify_package(args.path)
         if args.contract is not None:
             return api.verify_certificate(args.contract, args.path)
         return api.verify_bundle(args.path, args.trust_policy)
     if args.command == "export":
         return api.export_run(args.run_dir, args.output)
+    if args.command == "export-package":
+        return api.export_package(args.run_dir, args.output)
     if args.command == "doctor":
         return api.doctor()
     if args.command == "demo":

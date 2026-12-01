@@ -326,6 +326,25 @@ def verify_certificate(contract_path: Path, certificate_path: Path) -> dict[str,
     )
 
 
+def verify_package(path: Path) -> dict[str, Any]:
+    from klein.platform.package import verify_package as _verify
+
+    report = _verify(path)
+    ok = bool(report.pop("ok"))
+    return _result(ok, EXIT_OK if ok else EXIT_REJECTED, **report)
+
+
+def export_package(source: Path, destination: Path) -> dict[str, Any]:
+    from klein.platform.package import PackageError
+    from klein.platform.package import export_package as _export
+
+    try:
+        _export(source, destination)
+    except (OSError, PackageError) as exc:
+        return _result(False, EXIT_INVALID, error=str(exc)[:300])
+    return _result(True, EXIT_OK, package=str(destination), authorized=False, physical_execution_proved=False)
+
+
 def verify_bundle(path: Path, trust_policy: Path | None) -> dict[str, Any]:
     from klein.platform.bundle import load_policy
 

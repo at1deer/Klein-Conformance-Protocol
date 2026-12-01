@@ -98,6 +98,34 @@ Limitations:
 
 Next action: DAY-004, one versioned execution package whose records are bound to the same execution rather than merely cited as files.
 
-## DAY-004 through DAY-019
+## DAY-004 — One package binds records to the same execution
+
+Status: COMPLETE WITH DECLARED SCOPE
+
+Commit: recorded after this checkpoint is created.
+
+Implementation:
+
+- `klein.execution.package.v1` is a new `.kcpp` archive. It can carry the contract, certificate, implementation, executable, journal, evidence, project, capabilities, observations, HAIL note, examiner journal, recovery receipt, timestamp file, attestation file, and raw log.
+- Verification checks member digests, then the semantic links: the certificate names this contract, the executable and evidence bind this journal, and the journal, evidence, HAIL note, and recovery receipt share one session id. A file that is present without that identity is rejected. Two files existing is not enough.
+- Each claim is `established`, `rejected`, or `not_evaluated`. Certificate replay claims are reported separately. Search completeness stays unevaluated.
+- A trust policy packed inside the archive does not authorize it. `authorized` stays false. `physical_execution_proved` stays false. A carried attestation that sets `hardware_root` is rejected rather than promoted.
+- `.kcpb` and `.kcprun` are refused by this verifier. Their existing verifiers are unchanged. `klein export-package` writes the new archive, and `klein verify` on a `.kcpp` file uses it.
+
+Tests:
+
+- `tests/test_execution_package.py`
+- Existing `.kcpb` bundle tests still pass.
+
+Limitations:
+
+- The Rust verifier does not implement this package. A `.kcpp` file is not a `.kcprun`, so the Rust bundle command rejects the extension instead of accepting it.
+- Packed timestamp and attestation files are classified, not validated. Trusted time and hardware attestation remain later work.
+- A raw log is carried and is not treated as an observation.
+- Absent optional records are `not_evaluated`. That is not a claim that the execution had no examiner, no HAIL stream, or no device log.
+
+Next action: DAY-005, a backend developer kit and an independent backend that does not import the Klein simulator.
+
+## DAY-005 through DAY-019
 
 Status: NOT STARTED
