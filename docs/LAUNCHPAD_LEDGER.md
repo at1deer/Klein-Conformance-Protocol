@@ -70,3 +70,24 @@ Limitations:
 - These artifacts are a qualification candidate. They are not a published release.
 
 Next action: LP-003, First Contact host emulator.
+
+## LP-003 — First Contact host emulator
+
+Status: COMPLETE
+
+`firmware/first_contact/emulator_main.c` is a host emulator. It is not firmware for a confirmed board and it does not open a port.
+
+- A pulse argument must be a non-negative decimal. Trailing characters and overflow are rejected. `12` is accepted.
+- Given a scenario file, the process negotiates `kcp.wire.v1`, reports capabilities and topology, keeps a session id, acknowledges operations, and deduplicates `exec_id`.
+- It models orientation as `left`, `right`, or `unknown`. A pulse flips a known bucket. A pulse from `unknown` counts a missed pulse and does not invent a side. `sight` is an independent modeled observation that can restore a side. `recover` is a modeled recovery operation.
+- Closing stdin on a partial line exits 3, leaves the session file unmoved, and appends `! interrupted` to the raw event log (`SCENARIO.events.jsonl`). A later process with the same scenario resumes that session id and does not apply a repeated `exec_id` again.
+- Observations are `quality: modeled` and carry `label: emulator`. `physical_execution_proved` stays false.
+
+Compiled with MSVC `/std:c11 /W4 /WX` and, under WSL, GCC `-std=c11 -Wall -Wextra -Wpedantic -Werror`. `tests/test_first_contact_emulator.py` drives the binary through `RuntimeSession`.
+
+Limitations:
+
+- The orientation model follows the supplied contract. It is not a measurement of the physical bucket.
+- No board pin map is included.
+
+Next action: LP-004, embedded reference implementation.
