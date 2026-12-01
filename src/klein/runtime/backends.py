@@ -77,10 +77,36 @@ class _Lines:
         return decode(line)
 
 
+def agent_command(scenario_path: Path) -> list[str]:
+    """Command that starts the reference backend.
+
+    A frozen executable is not a Python interpreter, so ``sys.executable -m``
+    cannot launch the agent. A real embedded interpreter still can.
+    """
+
+    scenario = str(scenario_path)
+    if getattr(sys, "frozen", False):
+        name = "klein-backend.exe" if sys.platform == "win32" else "klein-backend"
+        candidates = [Path(sys.executable).with_name(name)]
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            candidates.append(Path(meipass) / name)
+        for candidate in candidates:
+            if candidate.is_file():
+                return [str(candidate), scenario]
+        raise RuntimeError("the frozen application does not contain klein-backend")
+    executable = Path(sys.executable)
+    if executable.name.lower() not in {"python.exe", "pythonw.exe"}:
+        sibling = executable.with_name("python.exe")
+        if sibling.is_file():
+            executable = sibling
+    return [str(executable), "-m", "klein.runtime.agent", scenario]
+
+
 class SubprocessBackend:
     def __init__(self, scenario_path: Path, command: list[str] | None = None):
         self.scenario_path = scenario_path
-        argv = command if command is not None else [sys.executable, "-m", "klein.runtime.agent", str(scenario_path)]
+        argv = command if command is not None else agent_command(scenario_path)
         self.proc = subprocess.Popen(
             argv,
             stdin=subprocess.PIPE,

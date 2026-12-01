@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import webbrowser
 from http.server import ThreadingHTTPServer
+from pathlib import Path
 
 from klein.studio.server import StudioHandler
 
@@ -27,7 +28,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="klein-studio-app")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--projects", type=Path, default=None)
     args = parser.parse_args(argv)
+    if args.projects is not None:
+        args.projects.mkdir(parents=True, exist_ok=True)
+        StudioHandler.project_dir = args.projects
     server = serve(args.port, open_browser=not args.no_browser)
     try:
         server.serve_forever()
