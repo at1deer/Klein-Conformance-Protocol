@@ -49,6 +49,24 @@ def test_mcp_lists_profiles_and_does_not_expose_actuation() -> None:
     assert body["physical_execution_proved"] is False
 
 
+def test_the_windowless_launcher_stays_on_loopback() -> None:
+    from urllib.request import urlopen
+
+    from klein.studio.launch import serve
+
+    server = serve(0, open_browser=False)
+    port = server.server_address[1]
+    worker = threading.Thread(target=server.serve_forever, daemon=True)
+    worker.start()
+    try:
+        assert server.server_address[0] == "127.0.0.1"
+        with urlopen(f"http://127.0.0.1:{port}/") as response:
+            page = response.read().decode("utf-8")
+        assert "Hardware actuation is not enabled" in page
+    finally:
+        server.shutdown()
+
+
 def test_studio_serves_an_example_and_refuses_hardware(tmp_path: Path) -> None:
     server = ThreadingHTTPServer(("127.0.0.1", 0), StudioHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)

@@ -98,6 +98,9 @@ klein-attestation = "klein.tools.attestation:main"
 klein = "klein.platform.cli:main"
 klein-studio = "klein.studio.server:main"
 
+[project.gui-scripts]
+klein-studio-app = "klein.studio.launch:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
