@@ -116,6 +116,9 @@ class StudioHandler(BaseHTTPRequestHandler):
         if path == "/api/v1/design":
             self._design(body)
             return
+        if path == "/api/v1/import-table":
+            self._import_table(body)
+            return
         if path == "/api/v1/plan":
             self._plan(body)
             return
@@ -129,6 +132,36 @@ class StudioHandler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt: str, *args: Any) -> None:
         return None
+
+    def _import_table(self, body: dict[str, Any]) -> None:
+        import csv
+        import io
+
+        from klein.ingest.fsm import contract_from_rows
+
+        text = body.get("csv")
+        if not isinstance(text, str) or not text.strip():
+            self._json(400, {"ok": False, "error": "csv is required", "physical_execution_proved": False})
+            return
+        rows = list(csv.DictReader(io.StringIO(text)))
+        try:
+            contract = contract_from_rows(
+                rows,
+                contract_id=str(body.get("contract_id") or "imported-table"),
+                profile="klein.profile.imported.v1",
+            )
+        except (KeyError, ValueError) as exc:
+            self._json(200, {"ok": False, "error": str(exc)[:300], "physical_execution_proved": False})
+            return
+        self._json(
+            200,
+            {
+                "ok": True,
+                "contract": contract.model_dump(mode="json"),
+                "physical_execution_proved": False,
+                "measurement": False,
+            },
+        )
 
     def _design(self, body: dict[str, Any]) -> None:
         from klein.ai.generate import generate_design

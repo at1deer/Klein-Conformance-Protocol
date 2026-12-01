@@ -123,6 +123,25 @@ document.querySelector("#design").addEventListener("click", async () => {
   showContract();
   status.textContent = `Selected edits ${payload.selected.edits.join(", ")}. This is still a planning model.`;
 });
+document.querySelector("#table").addEventListener("change", async (event) => {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  const csv = await file.text();
+  const response = await fetch("/api/v1/import-table", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ csv, contract_id: file.name.replace(/[^A-Za-z0-9_.:-]/g, "-").slice(0, 64) }),
+  });
+  const payload = await response.json();
+  if (!payload.ok) {
+    status.textContent = payload.error || "The table was not a declared transition model.";
+    return;
+  }
+  remember();
+  state.contract = payload.contract;
+  showContract();
+  status.textContent = "Imported a declared table. It is not a measurement.";
+});
 document.querySelector("#plan").addEventListener("click", async () => {
   status.textContent = "Planning…";
   const response = await fetch("/api/v1/plan", {
