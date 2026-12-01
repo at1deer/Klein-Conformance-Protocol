@@ -7,6 +7,9 @@ use klein_verifier_rs::bundle::{
 };
 use klein_verifier_rs::certificate::{parse_artifact, refused, replay_certificate};
 use klein_verifier_rs::fixtures::verify_fixtures;
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use klein_verifier_rs::mldsa::verify_mldsa44;
 use klein_verifier_rs::package::verify_package;
 use klein_verifier_rs::platform::{verify_binding_documents, verify_platform_fixture, verify_recorded_execution};
 
@@ -52,6 +55,11 @@ enum Command {
         package: PathBuf,
         #[arg(long)]
         trust_policy: Option<PathBuf>,
+    },
+    VerifyMldsa {
+        public_key: String,
+        signature: String,
+        message: PathBuf,
     },
     VerifyBundle {
         bundle: PathBuf,
@@ -167,6 +175,24 @@ fn main() -> anyhow::Result<()> {
                 "{}",
                 serde_json::to_string(&verify_package(&package, trust_policy.as_deref()))?
             );
+        }
+        Command::VerifyMldsa {
+            public_key,
+            signature,
+            message,
+        } => {
+            let verdict = match (STANDARD.decode(public_key), STANDARD.decode(signature)) {
+                (Ok(key), Ok(raw)) => {
+                    let bytes = std::fs::read(&message)?;
+                    match verify_mldsa44(&key, &raw, &bytes) {
+                        Ok(true) => serde_json::json!({"ok": true, "reason": "verified", "algorithm": "ML-DSA-44", "fallback": false}),
+                        Ok(false) => serde_json::json!({"ok": false, "reason": "signature did not verify", "algorithm": "ML-DSA-44", "fallback": false}),
+                        Err(reason) => serde_json::json!({"ok": false, "reason": reason, "algorithm": "ML-DSA-44", "fallback": false}),
+                    }
+                }
+                _ => serde_json::json!({"ok": false, "reason": "base64", "algorithm": "ML-DSA-44", "fallback": false}),
+            };
+            println!("{}", serde_json::to_string(&verdict)?);
         }
         Command::VerifyBundle {
             bundle,
