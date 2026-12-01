@@ -41,6 +41,8 @@ The publication tag, when the author creates it, uses
 `--target 5f5bb1a41e75c0d4fc5339082e36c0b4f83a32d5`.
 It does not target `main` and it does not target the handoff commit.
 
+Handoff commit: `bb290404f62d78cb89be718442625395170ae112`
+
 Handoff: `docs/RELEASE_1.0.0a3_HANDOFF.md`
 
 Checksums: `docs/RELEASE_1.0.0a3_CHECKSUMS.txt`
