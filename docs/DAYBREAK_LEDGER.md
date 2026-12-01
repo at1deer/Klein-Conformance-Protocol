@@ -247,6 +247,33 @@ Limitations:
 
 Next action: DAY-008, execution timeline and examiner workspace.
 
-## DAY-008 through DAY-019
+## DAY-008 — Execution timeline and examiner workspace
+
+Status: COMPLETE
+
+Commit: `68fc0ca88e85b6c0a7cdc76818b2e1c4d0c23798`
+
+Implementation:
+
+- After a simulation, Studio lists the controller timeline and a separate examiner view. The examiner view shows the disclosed examiner observation and its quality. It does not show the hidden state.
+- The operator can execute the certified correction and, separately, inject the declared relapse and correct again. The result reports the recovery resources consumed and the resources that were depleted.
+- An imported evidence file is rendered in those two views. The import does not execute the file again.
+- Observations stay labeled with the quality the backend reported. The recovery-corrected example consumed 2 recovery units, reported that reserve depleted, and kept `physical_execution_proved` false.
+
+Tests:
+
+- `tests/test_platform_surfaces.py`
+- `tests/test_external_latch.py`
+- The workspace at `http://127.0.0.1:8773/` loaded the recovery example and rendered `mark_l` / `arrived_l` on the controller timeline and `side_l` on the examiner view. The correction executed and consumed 2.
+
+Limitations:
+
+- The session is closed when the result is shown, so a later emergency stop has no live device to reach.
+- Imported evidence is not rechecked against a contract in the browser. The package verifier remains the checker.
+- The disturbance is the declared relapse, not a physical event.
+
+Next action: DAY-009, an installable Windows application that opens Studio without a terminal.
+
+## DAY-009 through DAY-019
 
 Status: NOT STARTED
