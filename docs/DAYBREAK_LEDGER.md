@@ -130,7 +130,7 @@ Next action: DAY-005, a backend developer kit and an independent backend that do
 
 Status: COMPLETE WITH DECLARED SCOPE
 
-Commit: recorded after this checkpoint is created.
+Commit: `0ccf12f7e601617af43c52774b70ddf7497a7445`
 
 Implementation:
 
