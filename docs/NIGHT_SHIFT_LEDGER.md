@@ -379,6 +379,28 @@ Limitations:
 - The Rust verifier does not verify ML-DSA-44. It must keep reporting that profile as unsupported rather than implementing the algorithm itself.
 - This is not a claim that every post-quantum algorithm is available.
 
-## NIGHT-015 through NIGHT-018
+## NIGHT-015 — RFC 3161 timestamps stay separate from hardware roots
+
+Status: COMPLETE WITH DECLARED SCOPE
+
+Commit: recorded after this checkpoint is created.
+
+Implementation:
+
+- `verify_timestamp` sends a `rfc3161` token to `rfc3161ng` 2.1.3. The caller supplies the TSA certificate. The token cannot select its own trust anchor.
+- The committed fixture is a DigiCert SHA-256 RSA timestamp over the bytes `klein-rfc3161-fixture`. A matching imprint verifies. A different imprint or a different certificate does not.
+- The result is labeled `rfc3161_timestamp`. `hardware_root` and `physical_execution_proved` stay false. A mock token remains a mock.
+
+Tests:
+
+- `tests/test_rfc3161.py`
+- Full Python suite: 548 passed, 3 skipped, on Windows/Python 3.12.
+
+Limitations:
+
+- `rfc3161ng` 2.1.3 verifies RSA PKCS#1 v1.5 tokens. An ECDSA timestamp, including the current FreeTSA response, is rejected rather than reinterpreted.
+- No recognized hardware-attestation verifier is configured. A `hardware_root` statement is still refused. A software measurement remains a software measurement.
+
+## NIGHT-016 through NIGHT-018
 
 Status: NOT STARTED

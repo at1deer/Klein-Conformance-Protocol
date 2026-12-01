@@ -14,6 +14,10 @@ from klein.platform.bundle import policy_for_key
 
 def verify_timestamp(token: dict[str, Any], policy: dict[str, Any], target_digest: str) -> dict[str, Any]:
     kind = token.get("kind")
+    if kind == "rfc3161":
+        from klein.timestamping.rfc3161 import verify_rfc3161_token
+
+        return verify_rfc3161_token(token, policy, target_digest)
     if token.get("target_digest") != target_digest:
         return _stamp(False, "target_mismatch", kind)
     if kind == "local_clock":
