@@ -44,7 +44,7 @@ Next action: DAY-002, certificate claims that an external checker can accept or 
 
 Status: COMPLETE WITH DECLARED SCOPE
 
-Commit: recorded after this checkpoint is created.
+Commit: `de0f02ddca92dd5ff6f9827dffdbb99def329e49`
 
 Implementation:
 
