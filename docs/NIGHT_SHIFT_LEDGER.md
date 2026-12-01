@@ -401,6 +401,30 @@ Limitations:
 - `rfc3161ng` 2.1.3 verifies RSA PKCS#1 v1.5 tokens. An ECDSA timestamp, including the current FreeTSA response, is rejected rather than reinterpreted.
 - No recognized hardware-attestation verifier is configured. A `hardware_root` statement is still refused. A software measurement remains a software measurement.
 
-## NIGHT-016 through NIGHT-018
+## NIGHT-016 — Commissioning admits an emulator and refuses a device
+
+Status: COMPLETE WITH DECLARED SCOPE
+
+Commit: recorded after this checkpoint is created.
+
+Implementation:
+
+- `assess_commissioning` admits an emulator session only when an operator is present, the interlock is closed, the target is an `emulator:` URI, and high voltage is not requested.
+- A serial or other physical target is refused. A record that claims a physical protocol is verified is also refused.
+- `hardware_session_allowed` and `energize` are false. Physical validation stays outstanding.
+- The OpenDrop and generic DMF adapters remain dry-run transports. Their existing tests still reject enabled hardware IO.
+
+Tests:
+
+- `tests/test_device_commissioning.py`
+- OpenDrop adapter tests and the platform workflow.
+- Full Python suite: 550 passed, 3 skipped, on Windows/Python 3.12.
+
+Limitations:
+
+- This is not a device driver. No port is opened, no high voltage is enabled, and no equipment is purchased.
+- OpenDrop command streams remain planning artifacts. The vendor protocol is not treated as verified.
+
+## NIGHT-017 through NIGHT-018
 
 Status: NOT STARTED
