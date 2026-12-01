@@ -284,6 +284,30 @@ Limitations:
 - The bridge does not copy HAIL events into a platform bundle or the reverse. The two formats remain separate and are linked only by citation.
 - Historical authorization remains the `.kcprun` result. A matching citation is not that authorization.
 
-## NIGHT-011 through NIGHT-018
+## NIGHT-011 — Declared laboratories for faults and composition
+
+Status: COMPLETE WITH DECLARED SCOPE
+
+Commit: recorded after this checkpoint is created.
+
+Implementation:
+
+- A dead electrode removes the direct DMF edge and leaves the declared bypass. The same planner and runtime execute it.
+- An uncertain first reading is a modeled symbol. The policy senses again. It is not a camera or impedance measurement.
+- Two droplets have no declared transition into one shared cell.
+- A mechanical transfer has no edge until the lock action has opened.
+- `concatenate` sequences two laboratories with an explicit handoff. The result stays a planning model.
+
+Tests:
+
+- `tests/test_substrate_laboratory.py` plans each laboratory, executes the dead-electrode case, and checks the composed contract.
+- Full Python suite: 541 passed, 3 skipped, on Windows/Python 3.12.
+
+Limitations:
+
+- These laboratories are finite declared graphs. They do not simulate electrowetting, contact mechanics, or a shape-changing material.
+- Composition sequences two models. It does not solve a geometric layout or a simultaneous multi-body constraint beyond the occupied-pair state encoding.
+
+## NIGHT-012 through NIGHT-018
 
 Status: NOT STARTED
