@@ -291,6 +291,29 @@ Blocker:
 
 Next action: DAY-010, generalized substrate design search. Return to the installer only when a compiler is available.
 
-## DAY-010 through DAY-019
+## DAY-010 — Generalized substrate design search
+
+Status: COMPLETE
+
+Commit: `affbb2242b43fa733afe79fa0602d8c6480d55d5`
+
+Implementation:
+
+- `search_contracts` plans each contract it is given and executes the first whose certificate says the primary plan and the repeated recovery are both feasible. It does not contain the recovery family.
+- `run_design_loop` is now one caller of that search. It still supplies the four recovery variants, and it still requires the first of those variants not to be feasible.
+- A search given the conventional probe and then the separated recovery contract skips the probe, because its repeated recovery is `not_applicable`, and executes `recovery-separated`.
+
+Tests:
+
+- `tests/test_platform_surfaces.py`
+
+Limitations:
+
+- The search does not synthesize new states, actions, or geometry. It evaluates the contracts a caller supplies.
+- Feasible repeated recovery is the selection rule. It is not an optimality proof.
+
+Next action: DAY-011, the AI designer SDK and MCP.
+
+## DAY-011 through DAY-019
 
 Status: NOT STARTED
