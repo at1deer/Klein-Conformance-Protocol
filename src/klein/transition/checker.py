@@ -7,7 +7,9 @@ is not a proof that no policy exists.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Literal
 
 from klein.transition.dynamics import (
     World,
@@ -34,31 +36,42 @@ class _ReplayError(Exception):
         self.reason = reason
 
 
+Verdict = Literal["established", "rejected", "not_evaluated"]
+
+
+@dataclass(frozen=True)
+class Claim:
+    name: str
+    verdict: Verdict
+    reason: str
+
+
 @dataclass(frozen=True)
 class ReplayResult:
     ok: bool
     reason: str
     checked_leaves: int
     infeasibility_independently_proved: bool = False
+    claims: tuple[Claim, ...] = ()
 
 
 def replay_certificate(contract: TransitionContract, certificate: TransitionCertificate) -> ReplayResult:
     """Replay a certificate against the contract that is claimed to support it."""
 
     if certificate.contract_digest != contract.digest():
-        return ReplayResult(False, "digest_mismatch", 0)
+        return _with_claims(contract, certificate, ReplayResult(False, "digest_mismatch", 0))
     if certificate.infeasibility_independently_proved is not False:
-        return ReplayResult(False, "infeasibility_claim_rejected", 0)
+        return _with_claims(contract, certificate, ReplayResult(False, "infeasibility_claim_rejected", 0))
     if certificate.status == "resource_limit":
         if certificate.search_complete or certificate.policy is not None:
-            return ReplayResult(False, "inconclusive_misreported", 0)
-        return ReplayResult(True, "inconclusive", 0)
+            return _with_claims(contract, certificate, ReplayResult(False, "inconclusive_misreported", 0))
+        return _with_claims(contract, certificate, ReplayResult(True, "inconclusive", 0))
     if certificate.status == "infeasible":
         if certificate.policy is not None or not certificate.search_complete:
-            return ReplayResult(False, "infeasible_shape", 0)
-        return ReplayResult(True, "infeasibility_not_independently_proved", 0)
+            return _with_claims(contract, certificate, ReplayResult(False, "infeasible_shape", 0))
+        return _with_claims(contract, certificate, ReplayResult(True, "infeasibility_not_independently_proved", 0))
     if certificate.policy is None:
-        return ReplayResult(False, "missing_policy", 0)
+        return _with_claims(contract, certificate, ReplayResult(False, "missing_policy", 0))
     try:
         order = contract.resource_order()
         prepared = subtract(order, budget_tuple(order, contract.budget), contract.preparation_cost)
@@ -86,8 +99,135 @@ def replay_certificate(contract: TransitionContract, certificate: TransitionCert
         _check_second(contract, certificate)
         _check_depletion(contract, certificate)
     except _ReplayError as exc:
-        return ReplayResult(False, exc.reason, 0)
-    return ReplayResult(True, "replayed", leaves)
+        return _with_claims(contract, certificate, ReplayResult(False, exc.reason, 0))
+    return _with_claims(contract, certificate, ReplayResult(True, "replayed", leaves))
+
+
+_CLAIM_NAMES = (
+    "primary_feasibility",
+    "independent_recovery",
+    "repeated_recovery",
+    "resource_accounting",
+    "protected_distinctions",
+    "optimality",
+    "exhaustive_infeasibility",
+    "search_completeness",
+)
+
+
+def _with_claims(
+    contract: TransitionContract,
+    certificate: TransitionCertificate,
+    result: ReplayResult,
+) -> ReplayResult:
+    return ReplayResult(
+        result.ok,
+        result.reason,
+        result.checked_leaves,
+        False,
+        _claims(contract, certificate, result),
+    )
+
+
+def _claims(
+    contract: TransitionContract,
+    certificate: TransitionCertificate,
+    result: ReplayResult,
+) -> tuple[Claim, ...]:
+    """Say which planning claims were established, rejected, or not evaluated."""
+
+    found: dict[str, Claim] = {}
+
+    def put(name: str, verdict: Verdict, reason: str) -> None:
+        found[name] = Claim(name, verdict, reason)
+
+    if result.reason == "digest_mismatch":
+        for name in _CLAIM_NAMES:
+            put(name, "not_evaluated", "digest_mismatch")
+        return tuple(found[name] for name in _CLAIM_NAMES)
+    incomplete = certificate.status == "resource_limit" and not certificate.search_complete and certificate.policy is None
+    if incomplete:
+        put("search_completeness", "established", "the bounded search stopped before it finished")
+    elif certificate.search_complete and certificate.status != "resource_limit":
+        put("search_completeness", "established", "the bounded search finished")
+    else:
+        put("search_completeness", "rejected", result.reason)
+    put("exhaustive_infeasibility", "not_evaluated", "this certificate carries no losing-belief witness")
+    if certificate.optimality == "not_applicable":
+        put("optimality", "not_evaluated", "no policy is offered")
+    else:
+        put("optimality", "not_evaluated", "feasible_not_optimal is not an optimality proof")
+    if result.reason in {"inconclusive", "infeasibility_not_independently_proved"}:
+        for name in ("primary_feasibility", "independent_recovery", "repeated_recovery", "resource_accounting", "protected_distinctions"):
+            put(name, "not_evaluated", result.reason)
+    elif result.reason == "replayed":
+        put("primary_feasibility", "established", "the policy reaches the declared goals inside the budget")
+        _recovery_claims(contract, certificate, put)
+        put("resource_accounting", "established", "the recorded reserves match the replay")
+        _protection_claim(certificate, put)
+    elif result.reason in {"reserve_mismatch", "preparation_hidden", "preparation_budget", "examiner_reserve_mismatch", "examiner_budget_mismatch", "second_reserve_mismatch", "depletion_mismatch"}:
+        put("primary_feasibility", "not_evaluated", result.reason)
+        put("independent_recovery", "not_evaluated", result.reason)
+        put("repeated_recovery", "not_evaluated", result.reason)
+        put("resource_accounting", "rejected", result.reason)
+        put("protected_distinctions", "not_evaluated", result.reason)
+    elif result.reason in {"protection_mismatch"}:
+        put("primary_feasibility", "established", "the policy reaches the declared goals inside the budget")
+        put("independent_recovery", "not_evaluated", result.reason)
+        put("repeated_recovery", "not_evaluated", result.reason)
+        put("resource_accounting", "established", "the recorded reserves match the replay")
+        put("protected_distinctions", "rejected", result.reason)
+    elif result.reason == "status_inconsistent":
+        put("primary_feasibility", "established", "the policy reaches the declared goals inside the budget")
+        put("resource_accounting", "established", "the recorded reserves match the replay")
+        _protection_claim(certificate, put)
+        put("independent_recovery", "rejected", "the status word does not match the examiner result")
+        put("repeated_recovery", "not_evaluated", result.reason)
+    else:
+        put("primary_feasibility", "rejected", result.reason)
+        put("independent_recovery", "not_evaluated", result.reason)
+        put("repeated_recovery", "not_evaluated", result.reason)
+        put("resource_accounting", "not_evaluated", result.reason)
+        put("protected_distinctions", "not_evaluated", result.reason)
+    return tuple(found[name] for name in _CLAIM_NAMES)
+
+
+def _recovery_claims(
+    contract: TransitionContract,
+    certificate: TransitionCertificate,
+    put: Callable[[str, Verdict, str], None],
+) -> None:
+    record = put
+    if contract.examiner is None:
+        record("independent_recovery", "not_evaluated", "the contract has no examiner")
+        record("repeated_recovery", "not_evaluated", "the contract has no examiner")
+        return
+    if certificate.examiner_status == "feasible":
+        record("independent_recovery", "established", "every merged examiner case replays")
+    elif certificate.examiner_status == "ambiguous":
+        record("independent_recovery", "rejected", "the merged examiner transcript is ambiguous")
+    elif certificate.examiner_status == "infeasible":
+        record("independent_recovery", "rejected", "the merged examiner transcript has no recovery")
+    else:
+        record("independent_recovery", "not_evaluated", certificate.examiner_status)
+    if not contract.relapse.enabled:
+        record("repeated_recovery", "not_evaluated", "relapse is not part of this contract")
+    elif certificate.second_recovery_status == "feasible":
+        record("repeated_recovery", "established", "the relapsed cases replay inside the remaining reserve")
+    elif certificate.second_recovery_status == "not_applicable":
+        record("repeated_recovery", "not_evaluated", "repeated recovery was not applicable")
+    else:
+        record("repeated_recovery", "rejected", certificate.second_recovery_status)
+
+
+def _protection_claim(certificate: TransitionCertificate, put: Callable[[str, Verdict, str], None]) -> None:
+    record = put
+    if certificate.protection_status == "preserved":
+        record("protected_distinctions", "established", "protected states stay apart for the relevant observer")
+    elif certificate.protection_status == "violated":
+        record("protected_distinctions", "rejected", "a protected pair shares an observation")
+    else:
+        record("protected_distinctions", "not_evaluated", "no protected distinction was decided")
 
 
 def _walk(
@@ -153,8 +293,17 @@ def _examiner_deadline(contract: TransitionContract) -> int:
 
 
 def _check_status(contract: TransitionContract, certificate: TransitionCertificate, protection: str) -> None:
+    repeated_failed = (
+        contract.recovery_requirement == "required"
+        and contract.relapse.enabled
+        and certificate.examiner_status == "feasible"
+        and certificate.second_recovery_status in {"infeasible", "ambiguous"}
+        and protection != "violated"
+    )
     if certificate.status == "feasible":
         if protection == "violated" or certificate.examiner_status not in {"feasible", "not_required"}:
+            raise _ReplayError("status_inconsistent")
+        if repeated_failed:
             raise _ReplayError("status_inconsistent")
         return
     if certificate.status == "ambiguous":
@@ -162,9 +311,11 @@ def _check_status(contract: TransitionContract, certificate: TransitionCertifica
             raise _ReplayError("status_inconsistent")
         return
     if certificate.status == "feasible_recovery_infeasible":
-        if certificate.examiner_status != "infeasible" or protection == "violated":
+        if protection == "violated":
             raise _ReplayError("status_inconsistent")
-        return
+        if certificate.examiner_status == "infeasible" or repeated_failed:
+            return
+        raise _ReplayError("status_inconsistent")
     raise _ReplayError("status_inconsistent")
 
 

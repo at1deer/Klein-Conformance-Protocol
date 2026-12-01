@@ -40,6 +40,35 @@ Limitations:
 
 Next action: DAY-002, certificate claims that an external checker can accept or reject without trusting the planner's status word.
 
-## DAY-002 through DAY-019
+## DAY-002 — Replay says which planning claims were established
+
+Status: COMPLETE WITH DECLARED SCOPE
+
+Commit: recorded after this checkpoint is created.
+
+Implementation:
+
+- Every replay now carries eight claims: primary feasibility, independent recovery, repeated recovery, resource accounting, protected distinctions, optimality, exhaustive infeasibility, and search completeness.
+- Each claim is `established`, `rejected`, or `not_evaluated`, with a reason.
+- A finished policy walk establishes primary feasibility. An ambiguous examiner transcript rejects independent recovery without hiding that the primary walk succeeded.
+- Optimality stays `not_evaluated` because `feasible_not_optimal` is not an optimality proof.
+- Exhaustive infeasibility stays `not_evaluated`. This certificate version has no losing-belief witness, and `infeasibility_independently_proved` remains false.
+- A resource-limit certificate establishes that the bounded search stopped and does not evaluate feasibility.
+- A required recovery whose relapse cannot be repeated is no longer allowed to wear the status `feasible`.
+
+Tests:
+
+- `tests/test_certificate_ledger.py` replays an honest ambiguous certificate, a separated recovery, a forged `feasible` status whose contract digest was recomputed, and an interrupted search.
+- Examiner, transition, and global-search regressions passed.
+- Full Python suite: 560 passed, 3 skipped, on Windows/Python 3.12.
+
+Limitations:
+
+- The ledger reports the checker's result. It does not add an independent proof that no policy exists.
+- A new certificate field is not accepted as a claim unless the checker has a branch for it. There is no branch that turns a digest match into validity.
+
+Next action: DAY-003, make the Rust verifier consume the same portable artifacts and reject the same forged certificates.
+
+## DAY-003 through DAY-019
 
 Status: NOT STARTED
