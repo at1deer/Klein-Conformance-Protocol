@@ -140,7 +140,7 @@ Limitations:
 
 Status: COMPLETE
 
-Commit: recorded after this checkpoint is created.
+Commit: `8247fddc36a393dc8db4e5ef72710301efb5b40d`
 
 Implementation:
 
