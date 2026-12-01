@@ -512,7 +512,7 @@ Commands and results:
 
 Limitations:
 
-- GitHub Actions run `46736807177` failed the Linux pytest jobs. The interpreter check accepted only `python.exe`, the frozen-backend test created a Windows filename, and the ML-DSA test called a Windows cargo path. Those three tests were corrected after the run. Rust, schema validation, lint, and the Windows Python 3.10 and 3.12 jobs passed.
+- GitHub Actions run `46736807177` failed the Linux pytest jobs on Windows-only interpreter and cargo paths. Run `46737745423` then failed because the ML-DSA test looked for `klein-verifier-rs.exe` on Linux. The test now uses the platform binary and builds it only when `KLEIN_BUILD_VERIFIER=1`.
 - The three conformance skips are the historical full-suite gates.
 
 Next action: DAY-019, the release candidate.

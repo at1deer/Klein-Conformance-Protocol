@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -14,27 +16,30 @@ from klein.common.hashing import canonical_json_bytes
 from klein.crypto.agility import MLDSA44, public_key_b64, sign_payload
 
 ROOT = Path(__file__).resolve().parents[1]
-VERIFIER = ROOT / "verifiers" / "rust" / "target" / "release" / "klein-verifier-rs.exe"
 PAYLOAD = {"schema_version": "klein.crypto.payload.v1", "text": "daybreak"}
 
 
+def _verifier() -> Path:
+    name = "klein-verifier-rs.exe" if sys.platform == "win32" else "klein-verifier-rs"
+    binary = ROOT / "verifiers" / "rust" / "target" / "release" / name
+    if binary.is_file():
+        return binary
+    if os.environ.get("KLEIN_BUILD_VERIFIER") != "1":
+        pytest.skip("the release verifier is not built")
+    cargo = shutil.which("cargo")
+    if cargo is None:
+        pytest.skip("cargo is not available")
+    subprocess.run(
+        [cargo, "build", "--release", "--locked", "--manifest-path", str(ROOT / "verifiers" / "rust" / "Cargo.toml")],
+        check=True,
+    )
+    if not binary.is_file():
+        pytest.fail("the release verifier was not produced")
+    return binary
+
+
 def test_rust_accepts_a_python_mldsa44_signature_and_rejects_a_mutation(tmp_path: Path) -> None:
-    if not VERIFIER.is_file():
-        cargo = shutil.which("cargo")
-        if cargo is None:
-            pytest.skip("cargo is not available")
-        subprocess.run(
-            [
-                cargo,
-                "build",
-                "--release",
-                "--locked",
-                "--offline",
-                "--manifest-path",
-                str(ROOT / "verifiers" / "rust" / "Cargo.toml"),
-            ],
-            check=True,
-        )
+    _verifier()
     private = MLDSA44PrivateKey.generate()
     public = public_key_b64(MLDSA44, private)
     signed = sign_payload(MLDSA44, private, PAYLOAD)
@@ -53,7 +58,7 @@ def test_rust_accepts_a_python_mldsa44_signature_and_rejects_a_mutation(tmp_path
 
 def _verify(public: str, signature: str, message: Path) -> dict[str, object]:
     completed = subprocess.run(
-        [str(VERIFIER), "verify-mldsa", public, signature, str(message)],
+        [str(_verifier()), "verify-mldsa", public, signature, str(message)],
         check=False,
         capture_output=True,
         text=True,

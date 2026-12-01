@@ -205,6 +205,8 @@ jobs:
 
       - name: Verify Python and Rust parity
         run: python -m pytest -q tests/test_rust_verifier.py tests/test_rust_python_verifier_parity.py tests/test_rust_mldsa.py
+        env:
+          KLEIN_BUILD_VERIFIER: "1"
       - name: Verify conformance level catalog
         run: klein-conformance-levels validate-catalog
 
