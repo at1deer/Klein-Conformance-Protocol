@@ -27,8 +27,28 @@
       <div id="status">No contract loaded.</div>
       <h2>Contract</h2>
       <table id="summary"></table>
-      <h2>Topology</h2>
+      <h2>Substrate</h2>
       <p id="notes"></p>
+      <label>View
+        <select id="view-mode">
+          <option value="auto">Automatic</option>
+          <option value="graph">Graph</option>
+          <option value="electrodes">Electrodes</option>
+          <option value="modules">Modules</option>
+        </select>
+      </label>
+      <p class="hint">Positions are a view of the planning model. They are not geometry and they are not measurements.</p>
+      <div id="canvas-wrap">
+        <svg id="canvas" viewBox="0 0 640 420" role="img" aria-label="Substrate view"></svg>
+      </div>
+      <div class="zoom">
+        <button id="zoom-out" class="secondary" type="button">Zoom out</button>
+        <button id="zoom-in" class="secondary" type="button">Zoom in</button>
+        <span id="zoom-label">100%</span>
+      </div>
+      <h2>Inspector</h2>
+      <div id="inspector">Select a state.</div>
+      <h2>Declared edges</h2>
       <ul id="topology"></ul>
       <button id="save" type="button">Save project</button>
       <h2>Result</h2>

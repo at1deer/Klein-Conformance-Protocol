@@ -110,6 +110,9 @@ class StudioHandler(BaseHTTPRequestHandler):
         except json.JSONDecodeError:
             self._json(400, {"ok": False, "error": "malformed JSON"})
             return
+        if path == "/api/v1/validate":
+            self._validate(body)
+            return
         if path == "/api/v1/plan":
             self._plan(body)
             return
@@ -123,6 +126,20 @@ class StudioHandler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt: str, *args: Any) -> None:
         return None
+
+    def _validate(self, body: dict[str, Any]) -> None:
+        from klein.transition.model import TransitionContract
+
+        contract = body.get("contract")
+        if not isinstance(contract, dict):
+            self._json(400, {"ok": False, "error": "contract is required", "physical_execution_proved": False})
+            return
+        try:
+            TransitionContract.model_validate(contract)
+        except ValueError as exc:
+            self._json(200, {"ok": False, "error": str(exc)[:300], "physical_execution_proved": False})
+            return
+        self._json(200, {"ok": True, "physical_execution_proved": False})
 
     def _plan(self, body: dict[str, Any]) -> None:
         import tempfile

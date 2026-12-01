@@ -55,8 +55,33 @@ def test_studio_serves_an_example_and_refuses_hardware(tmp_path: Path) -> None:
     thread.start()
     port = server.server_address[1]
     try:
+        with urlopen(f"http://127.0.0.1:{port}/") as response:
+            page = response.read().decode("utf-8")
+        assert 'id="canvas"' in page
+        assert "Arm hardware" not in page
+        with urlopen(f"http://127.0.0.1:{port}/static/app.js") as response:
+            script = response.read().decode("utf-8")
+        assert "/api/v1/validate" in script
+        assert "electrodes" in script
         with urlopen(f"http://127.0.0.1:{port}/api/v1/examples/discrete") as response:
             payload = json.load(response)
+        checked = Request(
+            f"http://127.0.0.1:{port}/api/v1/validate",
+            data=json.dumps({"contract": payload["contract"]}).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        with urlopen(checked) as response:
+            valid = json.load(response)
+        assert valid["ok"] is True
+        assert valid["physical_execution_proved"] is False
+        broken = Request(
+            f"http://127.0.0.1:{port}/api/v1/validate",
+            data=json.dumps({"contract": {"schema_version": "nope"}}).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        with urlopen(broken) as response:
+            invalid = json.load(response)
+        assert invalid["ok"] is False
         assert payload["contract"]["profile"] == "klein.profile.discrete.v1"
         request = Request(
             f"http://127.0.0.1:{port}/api/v1/simulate",
