@@ -126,6 +126,33 @@ Limitations:
 
 Next action: DAY-005, a backend developer kit and an independent backend that does not import the Klein simulator.
 
-## DAY-005 through DAY-019
+## DAY-005 — A backend can be written from the public template
+
+Status: COMPLETE WITH DECLARED SCOPE
+
+Commit: recorded after this checkpoint is created.
+
+Implementation:
+
+- `examples/sdk/kcp_backend.py` speaks KCP wire v1 and applies declared edges itself. It imports only the Python standard library.
+- `schemas/kcp-wire-v1.schema.json` lists the message types. `examples/sdk/README.md` is the developer guide. `examples/sdk/diagnose.py` counts a journal and does not treat a modeled observation as a measurement.
+- The conformance host runs the template as a subprocess. On the separated recovery contract it reaches the same examiner symbol as the in-process reference. An uncertain first acknowledgment does not complete. A repeated `exec_id` returns the stored acknowledgment and does not apply the second action. Version 2, a duplicate JSON key, and a hello that does not offer `kcp.wire.v1` are rejected.
+- The existing Rust `serve-backend` command remains the Rust interoperability example. The guide points at it. It does not call this template.
+
+Tests:
+
+- `tests/test_sdk_backend.py`
+- `tests/test_backend_interoperability.py` still passes for the in-process, Python agent, and Rust backends.
+
+Limitations:
+
+- Negotiation is the stdio hello and capabilities exchange. There is no network discovery service.
+- The template qualifies on the declared finite contract used by the conformance host. It is not a second implementation of every Klein profile.
+- Scenario fault flags withhold an acknowledgment, mark one result uncertain, or omit one observation. They are not physical faults.
+- A clean-room project outside this repository is DAY-006.
+
+Next action: DAY-006, run the public interfaces from an empty directory and a clean installation.
+
+## DAY-006 through DAY-019
 
 Status: NOT STARTED
