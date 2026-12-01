@@ -113,3 +113,21 @@ Limitations:
 - ESP32-C6 and Teensy images are not compiled.
 
 Next action: LP-005, First Contact experimental apparatus.
+
+## LP-005 — First Contact experimental apparatus
+
+Status: PREPARED. The pour has not been run. No result is recorded.
+
+The mechanism is `tipping-bucket`. The pulse instrument is `dry-contact`. The orientation instrument is `independent-orientation`. The controller is `kcp-controller`. Those roles are distinct.
+
+- Planning rehearsal: `src/klein/first_contact/apparatus.py`
+- Import format: `schemas/first_contact_import.schema.json` and `src/klein/first_contact/importer.py`
+- Blank manifests: `examples/first_contact/fc-1.jsonl` through `fc-5.jsonl`
+- Attended procedure: `docs/FIRST_CONTACT_COMMISSIONING.md`
+- Check: `py -3.12 -m klein.first_contact.verify examples/first_contact`
+
+The five blanks correspond to a disconnected controller, separate pulse and orientation records, a missed observation, an independent look, and a controller gap. `result` stays `not_run`. `physical_execution_proved` stays false. A file that claims a result is rejected.
+
+The pour is gravity-fed from a raised container through a manual clip. No mains pump and no mains voltage. No board is flashed.
+
+Next action: LP-006, release handoff.

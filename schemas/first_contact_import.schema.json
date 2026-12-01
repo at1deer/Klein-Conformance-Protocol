@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://klein.dev/schemas/first_contact_import.schema.json",
+  "title": "First Contact observation import",
+  "oneOf": [
+    {"$ref": "#/$defs/manifest"},
+    {"$ref": "#/$defs/event"}
+  ],
+  "$defs": {
+    "manifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "record",
+        "experiment_id",
+        "result",
+        "physical_execution_proved",
+        "controller_connected",
+        "mechanism",
+        "pulse_instrument",
+        "orientation_instrument"
+      ],
+      "properties": {
+        "schema_version": {"const": "klein.first-contact.import.v1"},
+        "record": {"const": "manifest"},
+        "experiment_id": {"enum": ["fc-1", "fc-2", "fc-3", "fc-4", "fc-5"]},
+        "result": {"const": "not_run"},
+        "physical_execution_proved": {"const": false},
+        "controller_connected": {"type": "boolean"},
+        "mechanism": {"const": "tipping-bucket"},
+        "pulse_instrument": {"const": "dry-contact"},
+        "orientation_instrument": {"const": "independent-orientation"}
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "record",
+        "experiment_id",
+        "sequence",
+        "role",
+        "kind",
+        "quality",
+        "controller_connected",
+        "physical_execution_proved"
+      ],
+      "properties": {
+        "schema_version": {"const": "klein.first-contact.import.v1"},
+        "record": {"const": "event"},
+        "experiment_id": {"enum": ["fc-1", "fc-2", "fc-3", "fc-4", "fc-5"]},
+        "sequence": {"type": "integer", "minimum": 1},
+        "role": {"enum": ["mechanism", "pulse_instrument", "orientation_instrument", "controller"]},
+        "kind": {"enum": ["pour", "pulse", "orientation", "missed", "independent_orientation", "controller_gap"]},
+        "orientation": {"enum": ["left", "right", "unknown", null]},
+        "quality": {"enum": ["imported", "missing"]},
+        "controller_connected": {"type": "boolean"},
+        "physical_execution_proved": {"const": false}
+      }
+    }
+  }
+}
