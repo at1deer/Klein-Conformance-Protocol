@@ -99,6 +99,7 @@ class RuntimeSession:
         self.acks: list[dict[str, Any]] = []
         self._corr = 0
         self._paused = False
+        self.consumed: dict[str, int] = {}
         journal.parent.mkdir(parents=True, exist_ok=True)
         journal.write_text("", encoding="utf-8")
 
@@ -187,6 +188,11 @@ class RuntimeSession:
             if ack.get("status") != "applied":
                 self._move(SessionState.FAULTED)
                 return self.state
+            if self.contract is not None and step.action is not None:
+                spent = self.contract.action_map().get(step.action)
+                if spent is not None:
+                    for name, amount in spent.cost.items():
+                        self.consumed[name] = self.consumed.get(name, 0) + amount
             observation = self.backend.observation()
             self.observations.append(observation or {"quality": "missing"})
             self._record("observation", observation or {"quality": "missing"})
@@ -228,6 +234,7 @@ class RuntimeSession:
             "accepted_observation_quality": "modeled",
             "physical_realization": self.executable.physical_realization,
             "physical_validation": self.executable.physical_validation,
+            "resources_consumed": dict(sorted(self.consumed.items())),
         }
         return payload
 

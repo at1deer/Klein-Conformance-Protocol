@@ -73,6 +73,38 @@ Limitations:
 - This check establishes agreement among the certified artifacts. It does not yet reconstruct the journal and decide whether the recorded execution followed the policy. That is NIGHT-003.
 - Signature authorization without an external trust policy is still a separate result. That is NIGHT-006.
 
-## NIGHT-003 through NIGHT-018
+## NIGHT-003 — Build a genuine execution evidence verifier
+
+Status: COMPLETE
+
+Commit: recorded after this checkpoint is created.
+
+Implementation:
+
+- `verify_execution_record` rebuilds the session from `journal.jsonl`. It does not call the simulator and it does not trust `session_state` in the evidence file.
+- The rebuilt record must show version negotiation, backend identity, a legal lifecycle, operator arming, correlated submits and acknowledgments, observation order, the policy branch actually taken, and resource totals computed from applied actions.
+- Invented completion, a missing acknowledgment, an unsupported action, a truncated history, a contradictory final state, and a false resource receipt are rejected.
+- A faithful record of a faulted run stays verifiable. `execution_consistent` can be true while `contract_satisfied` is false.
+- Recovery is reported as `not_executed` unless the journal contains examiner commands. Primary success does not count as recovery success.
+- `physical_execution_proved` stays false. Physical validation is reported separately.
+- Bundle verification keeps signature, trust, execution consistency, contract satisfaction, recovery, and physical validation as separate fields. `ok` means the record is internally consistent. It does not mean the contract succeeded and it does not mean an external trust policy was applied.
+- The session now writes `resources_consumed` from applied action costs.
+
+Tests:
+
+- `tests/test_execution_evidence.py` checks a completed run, a faulted DMF run, invented completion, a dropped acknowledgment, a wrong branch, a false resource receipt, a truncated final state, and the split bundle verdicts.
+- Full Python suite: 507 passed, 7 skipped, on Windows/Python 3.12. The seven skips are unchanged.
+
+Findings:
+
+- Hash agreement alone accepted a journal that was not a session. The new check rejects that record.
+- The runtime still executes only the primary policy, so recovery satisfaction cannot yet be true. That is NIGHT-005.
+
+Limitations:
+
+- The verifier understands the current session journal. It does not yet interpret pause, resume, or emergency-stop acknowledgments as first-class outcomes. Those lifecycle edges exist, and the runtime work is NIGHT-004.
+- A bundle with no external trust policy is still marked consistent. Strict authorization is NIGHT-006.
+
+## NIGHT-004 through NIGHT-018
 
 Status: NOT STARTED

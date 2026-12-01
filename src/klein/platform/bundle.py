@@ -17,6 +17,7 @@ from klein.common.hashing import (
     parse_ijson,
     sha256_bytes,
 )
+from klein.platform.execution_evidence import verify_execution_record
 from klein.transition.binding import check_binding
 from klein.transition.checker import replay_certificate
 from klein.transition.model import (
@@ -150,9 +151,14 @@ def verify_platform_bundle(path: Path, trust_policy: dict[str, Any] | None) -> d
     stages["evidence_binding"] = "pass" if evidence_ok else "fail"
     if not evidence_ok:
         return _result(False, stages, "evidence_binding_mismatch")
+    execution = verify_execution_record(contract, certificate, executable, evidence, files["journal.jsonl"])
+    stages["execution"] = "pass" if execution["execution_consistent"] else "fail"
+    if not execution["execution_consistent"]:
+        return _result(False, stages, str(execution["reason"]), execution=execution)
     if trust_policy is None:
         stages["signature"] = "not_requested"
-        return _result(True, stages, "replayed_without_signature_check")
+        stages["trust"] = "not_requested"
+        return _result(True, stages, "record_consistent_without_signature_check", execution=execution)
     if "signature.json" not in files:
         stages["signature"] = "fail"
         return _result(False, stages, "signature_missing")
@@ -163,8 +169,9 @@ def verify_platform_bundle(path: Path, trust_policy: dict[str, Any] | None) -> d
         stages["signature"] = "fail"
         return _result(False, stages, str(exc)[:200])
     stages["signature"] = "pass"
+    stages["trust"] = "authorized"
     stages["claimed_verdict"] = "ignored"
-    return _result(True, stages, "verified")
+    return _result(True, stages, "verified", execution=execution)
 
 
 def _verify_signature(manifest: dict[str, Any], signature: dict[str, Any], policy: dict[str, Any]) -> None:
@@ -208,7 +215,7 @@ def _reject(stage: str, reason: str) -> dict[str, Any]:
     return _result(False, {stage: "fail"}, reason)
 
 
-def _result(ok: bool, stages: dict[str, str], reason: str) -> dict[str, Any]:
+def _result(ok: bool, stages: dict[str, str], reason: str, **extra: Any) -> dict[str, Any]:
     failed = [name for name, status in stages.items() if status == "fail"]
     return {
         "ok": ok and not failed,
@@ -216,6 +223,10 @@ def _result(ok: bool, stages: dict[str, str], reason: str) -> dict[str, Any]:
         "stages": stages,
         "physical_execution_proved": False,
         "claimed_verdict_ignored": True,
+        "contract_satisfied": bool((extra.get("execution") or {}).get("contract_satisfied")),
+        "recovery_satisfied": (extra.get("execution") or {}).get("recovery_satisfied", "not_executed"),
+        "physical_validation": (extra.get("execution") or {}).get("physical_validation", "unspecified"),
+        **extra,
     }
 
 

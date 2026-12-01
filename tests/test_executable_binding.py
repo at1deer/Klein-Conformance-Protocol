@@ -183,7 +183,9 @@ def test_bundle_rejects_each_broken_link(tmp_path: Path) -> None:
     }
     bundle = tmp_path / "run.kcpb"
     write_bundle(bundle, files)
-    assert verify_platform_bundle(bundle, None)["ok"]
+    unsigned = verify_platform_bundle(bundle, None)
+    assert not unsigned["ok"]
+    assert unsigned["reason"] == "journal_unreadable"
 
     substituted = executable.model_copy(
         update={"steps": [executable.steps[0].model_copy(update={"operation": "substituted"}), *executable.steps[1:]]}
