@@ -14,7 +14,7 @@ The research worktree, the published `v1.0.0a2` tag, and `main` are untouched.
 
 Status: COMPLETE
 
-Commit: recorded after this checkpoint is created.
+Commit: `a62d460b3a9cecfcab63718db3efb1faa0fed8c4`
 
 Implementation:
 
