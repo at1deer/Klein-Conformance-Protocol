@@ -173,6 +173,8 @@ class StudioHandler(BaseHTTPRequestHandler):
         if body.get("realization") not in {None, "simulated"}:
             self._json(400, {"ok": False, "error": "Studio simulation does not arm hardware"})
             return
+        recover = body.get("recover") is True
+        disturb = recover and body.get("disturb") is True
         try:
             contract = TransitionContract.model_validate(body["contract"])
             solved = solve_contract(contract)
@@ -193,6 +195,9 @@ class StudioHandler(BaseHTTPRequestHandler):
                 backend="inprocess",
                 true_initial=str(body.get("initial") or contract.initial[0]),
                 operator_ack=True,
+                certificate=solved.certificate,
+                recover=recover,
+                disturb=disturb,
             )
         self._json(200, result)
 

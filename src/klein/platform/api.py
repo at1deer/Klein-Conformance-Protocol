@@ -350,7 +350,14 @@ def _execute_correction(
         json.dumps(receipt, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
-    return {"executed": executed, "first": first, "second": second, "consumed": receipt["consumed"], "physical_execution_proved": False}
+    return {
+        "executed": executed,
+        "first": first,
+        "second": second,
+        "consumed": receipt["consumed"],
+        "depleted": receipt["depleted"],
+        "physical_execution_proved": False,
+    }
 
 
 def _partial_evidence(session: RuntimeSession, output: Path) -> dict[str, Any] | None:

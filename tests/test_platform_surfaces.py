@@ -104,6 +104,29 @@ def test_studio_serves_an_example_and_refuses_hardware(tmp_path: Path) -> None:
         with urlopen(planned) as response:
             plan = json.load(response)
         assert plan["status"] == "feasible"
+        with urlopen(f"http://127.0.0.1:{port}/api/v1/examples/recovery-corrected") as response:
+            recovery = json.load(response)
+        corrected = Request(
+            f"http://127.0.0.1:{port}/api/v1/simulate",
+            data=json.dumps({
+                "contract": recovery["contract"],
+                "operator_ack": True,
+                "realization": "simulated",
+                "recover": True,
+                "disturb": True,
+            }).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        with urlopen(corrected) as response:
+            executed = json.load(response)
+        assert executed["ok"] is True
+        assert executed["physical_execution_proved"] is False
+        assert executed["recovery"]["executed"] is True
+        assert executed["recovery"]["consumed"]["recovery"] == 2
+        assert "recovery" in executed["recovery"]["depleted"]
+        with urlopen(f"http://127.0.0.1:{port}/") as response:
+            workspace = response.read().decode("utf-8")
+        assert "disclosed examiner observations only" in workspace
         StudioHandler.project_dir = tmp_path
         saved = Request(
             f"http://127.0.0.1:{port}/api/v1/projects",

@@ -131,16 +131,17 @@ document.querySelector("#run").addEventListener("click", async () => {
   const response = await fetch("/api/v1/simulate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ contract: state.contract, operator_ack: true, realization: "simulated" }),
+    body: JSON.stringify({
+      contract: state.contract,
+      operator_ack: true,
+      realization: "simulated",
+      recover: document.querySelector("#recover").checked,
+      disturb: document.querySelector("#disturb").checked,
+    }),
   });
   const payload = await response.json();
   status.textContent = `Session ${payload.session_state || "failed"} · divergence ${payload.divergence} · quality modeled`;
-  result.textContent = JSON.stringify({
-    session_state: payload.session_state,
-    divergence: payload.divergence,
-    observations: (payload.evidence || {}).observations,
-    error: payload.error,
-  }, null, 2);
+  showExecution(payload);
 });
 
 function presentation() {
@@ -269,6 +270,34 @@ function showInspector() {
   ].join("\n");
 }
 
+function showExecution(payload) {
+  const observations = ((payload.evidence || {}).observations) || [];
+  const timeline = document.querySelector("#timeline");
+  const examiner = document.querySelector("#examiner");
+  timeline.replaceChildren();
+  examiner.replaceChildren();
+  observations.forEach((item, index) => {
+    const signals = item.signals || {};
+    const controller = document.createElement("li");
+    controller.textContent = `${index + 1}. ${signals.observation || "none"} · ${item.quality || "unknown"}`;
+    timeline.appendChild(controller);
+    const disclosed = document.createElement("li");
+    disclosed.textContent = `${index + 1}. ${signals.examiner_observation || "none"} · ${item.quality || "unknown"}`;
+    examiner.appendChild(disclosed);
+  });
+  const recovery = payload.recovery || null;
+  result.textContent = JSON.stringify({
+    session_state: payload.session_state,
+    divergence: payload.divergence,
+    resources_consumed: (payload.evidence || {}).resources_consumed || null,
+    correction_executed: recovery ? recovery.executed : null,
+    correction_consumed: recovery ? recovery.consumed : null,
+    correction_depleted: recovery ? recovery.depleted : null,
+    physical_execution_proved: false,
+    error: payload.error || null,
+  }, null, 2);
+}
+
 function setZoom(next) {
   state.zoom = Math.min(2.5, Math.max(0.5, Math.round(next * 100) / 100));
   document.querySelector("#zoom-label").textContent = `${Math.round(state.zoom * 100)}%`;
@@ -296,6 +325,18 @@ async function commit(mutator) {
   return true;
 }
 
+document.querySelector("#import-evidence").addEventListener("change", async (event) => {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  const payload = JSON.parse(await file.text());
+  showExecution({
+    evidence: payload.evidence || payload,
+    recovery: payload.recovery || null,
+    session_state: payload.session_state,
+    divergence: payload.divergence,
+  });
+  status.textContent = "Imported evidence is displayed. It was not executed again.";
+});
 document.querySelector("#view-mode").addEventListener("change", () => {
   drawCanvas();
   showInspector();

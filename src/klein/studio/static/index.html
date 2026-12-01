@@ -20,6 +20,8 @@
       <button id="plan" type="button">Plan</button>
       <button id="undo" class="secondary" type="button">Undo</button>
       <label><input id="ack" type="checkbox"> Operator acknowledgement for simulation</label>
+      <label><input id="recover" type="checkbox"> Execute the certified correction</label>
+      <label><input id="disturb" type="checkbox"> Inject the declared relapse and correct again</label>
       <button id="run" type="button">Simulate</button>
     </section>
     <section>
@@ -52,6 +54,12 @@
       <ul id="topology"></ul>
       <button id="save" type="button">Save project</button>
       <h2>Result</h2>
+      <label>Import evidence <input id="import-evidence" type="file" accept="application/json"></label>
+      <h3>Controller timeline</h3>
+      <ol id="timeline"></ol>
+      <h3>Examiner view</h3>
+      <p class="hint">The examiner view shows disclosed examiner observations only. It does not show the hidden state.</p>
+      <ol id="examiner"></ol>
       <div id="result"></div>
     </section>
   </main>
