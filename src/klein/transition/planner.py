@@ -7,7 +7,9 @@ search limit is inconclusive and is never reported as infeasibility.
 from __future__ import annotations
 
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass, field
+from itertools import product
 from typing import Literal
 
 from klein.transition.dynamics import (
@@ -71,7 +73,6 @@ class Meter:
     expansions: int = 0
     beliefs: set[tuple[str, ...]] = field(default_factory=set)
     hit_deadline: bool = False
-    rejected_roots: set[str] = field(default_factory=set)
 
     def tick(self, belief: tuple[str, ...], contract: TransitionContract) -> None:
         limits = contract.search_limits
@@ -130,20 +131,22 @@ def _primary_policy(
     """
 
     worlds = initial_worlds(contract)
-    fallback: PolicyNode | None = None
-    while True:
+    if contract.recovery_requirement != "required":
         found = _search(contract, worlds, prepared, 0, "primary", meter, memo)
-        if found is None:
-            policy = fallback
-            if policy is None and meter.hit_deadline:
-                return None, "deadline_exhausted"
-            return policy, "found" if policy is not None else "exhausted"
-        if contract.recovery_requirement != "required" or _recovery_admissible(contract, found, meter, memo):
+        if found is None and meter.hit_deadline:
+            return None, "deadline_exhausted"
+        return found, "found" if found is not None else "exhausted"
+    fallback: PolicyNode | None = None
+    absent: dict[tuple[object, ...], None] = {}
+    for found in _iter_primary(contract, worlds, prepared, 0, meter, memo, absent):
+        if _recovery_admissible(contract, found, meter, memo):
             return found, "found"
         fallback = found
-        if found.action is None or found.action in meter.rejected_roots:
-            return found, "found"
-        meter.rejected_roots.add(found.action)
+    if fallback is not None:
+        return fallback, "found"
+    if meter.hit_deadline:
+        return None, "deadline_exhausted"
+    return None, "exhausted"
 
 
 def _recovery_admissible(
@@ -157,13 +160,103 @@ def _recovery_admissible(
     traced = policy_terminals(contract, policy, initial_worlds(contract))
     if not protection_holds(contract, traced) or contract.examiner is None:
         return False
-    initial = budget_tuple(contract.examiner_resource_order(), contract.examiner.budget)
-    for _observation, _information, group in group_histories(contract, traced):
+    order = contract.examiner_resource_order()
+    initial = budget_tuple(order, contract.examiner.budget)
+    cases: list[ExaminerCase] = []
+    spent: list[tuple[int, ...]] = []
+    for observation, information, group in group_histories(contract, traced):
         case = _search(contract, group, initial, 0, "examiner", meter, memo)
-        status, _singleton = _classify(contract, group, initial, case, meter, memo)
-        if status != "feasible":
+        status, singleton = _classify(contract, group, initial, case, meter, memo)
+        if status != "feasible" or case is None:
             return False
-    return True
+        remaining = _remaining(contract, case, group, initial, "examiner")
+        spent.append(remaining)
+        cases.append(
+            ExaminerCase(
+                terminal_belief=belief_keys(group),
+                examiner_observation=observation,
+                information=information,
+                status=status,
+                policy=case,
+                remaining_worst=budget_dict(order, remaining),
+                singleton_feasible=singleton,
+            )
+        )
+    if not contract.relapse.enabled:
+        return True
+    second, _after, _second_cases = _second_recovery(contract, cases, worst(order, spent), meter)
+    return second == "feasible"
+
+
+def _iter_primary(
+    contract: TransitionContract,
+    worlds: frozenset[World],
+    budget: tuple[int, ...],
+    steps: int,
+    meter: Meter,
+    memo: Memo,
+    absent: dict[tuple[object, ...], None],
+) -> Iterator[PolicyNode]:
+    """Yield primary policies, including later continuations of one action.
+
+    A belief that has no policy is remembered. A belief that has one policy
+    is not remembered as the only policy: another continuation can matter to
+    the examiner even when it ends in the same states. Raising SearchLimited
+    means this iterator did not cover its space.
+    """
+
+    encoded = tuple(belief_keys(worlds))
+    meter.tick(encoded, contract)
+    key = (encoded, budget, steps)
+    if key in absent:
+        return
+    yielded = False
+    if _is_goal(contract, worlds, "primary") and _primary_terminal_allowed(contract, worlds, meter, memo):
+        yielded = True
+        yield PolicyNode(belief=list(encoded), terminal=True)
+    if steps >= contract.deadline:
+        if not yielded:
+            absent[key] = None
+        return
+    order = contract.resource_order()
+    actions = sorted(
+        (action for action in contract.actions if action.controller == "primary"),
+        key=lambda action: (sum(action.cost.values()), action.name),
+    )
+    for action in actions:
+        branches = apply_action(contract, worlds, action.name)
+        if branches is None:
+            continue
+        if not contract.partial_observability and any(len({item[0] for item in group}) > 1 for group in branches.values()):
+            continue
+        paid = subtract(order, budget, action.cost)
+        if paid is None:
+            continue
+        per_observation: list[tuple[str, list[PolicyNode]]] = []
+        blocked = False
+        for observation in sorted(branches):
+            children = list(
+                _iter_primary(contract, branches[observation], paid, steps + 1, meter, memo, absent)
+            )
+            if not children:
+                blocked = True
+                break
+            per_observation.append((observation, children))
+        if blocked:
+            continue
+        observations = [observation for observation, _children in per_observation]
+        for combo in product(*(children for _observation, children in per_observation)):
+            meter.tick(encoded, contract)
+            yielded = True
+            yield PolicyNode(
+                belief=list(encoded),
+                terminal=False,
+                action=action.name,
+                controller="primary",
+                branches=dict(zip(observations, combo, strict=True)),
+            )
+    if not yielded:
+        absent[key] = None
 
 
 def _search(
@@ -179,14 +272,7 @@ def _search(
     meter.tick(encoded, contract)
     key = (controller, encoded, budget, steps)
     if key in memo:
-        cached = memo[key]
-        if not (
-            steps == 0
-            and controller == "primary"
-            and cached is not None
-            and cached.action in meter.rejected_roots
-        ):
-            return cached
+        return memo[key]
     deadline = contract.deadline if controller == "primary" else _examiner_deadline(contract)
     if _is_goal(contract, worlds, controller):
         if controller == "primary" and not _primary_terminal_allowed(contract, worlds, meter, memo):
@@ -205,8 +291,6 @@ def _search(
         key=lambda action: (sum(action.cost.values()), action.name),
     )
     for action in actions:
-        if steps == 0 and controller == "primary" and action.name in meter.rejected_roots:
-            continue
         branches = apply_action(contract, worlds, action.name)
         if branches is None:
             continue
@@ -429,7 +513,7 @@ def _certificate(
             if recovery_budgets:
                 after_recovery = worst(examiner_order, recovery_budgets)
             second, after_second, second_cases = _second_recovery(contract, examiner_cases, after_recovery, meter)
-    plan_status = _overall_status(contract, policy, examiner_status, protection)
+    plan_status = _overall_status(contract, policy, examiner_status, protection, second)
     depleted = [
         name
         for name, amount in budget_dict(examiner_order, after_recovery).items()
@@ -563,11 +647,18 @@ def _overall_status(
     policy: PolicyNode | None,
     examiner_status: str,
     protection: str,
+    second: str,
 ) -> Literal["feasible", "infeasible", "ambiguous", "feasible_recovery_infeasible"]:
     if policy is None:
         return "infeasible"
     if protection == "violated" or examiner_status == "ambiguous":
         return "ambiguous"
     if examiner_status == "infeasible":
+        return "feasible_recovery_infeasible"
+    if (
+        contract.recovery_requirement == "required"
+        and contract.relapse.enabled
+        and second not in {"feasible", "not_applicable"}
+    ):
         return "feasible_recovery_infeasible"
     return "feasible"
