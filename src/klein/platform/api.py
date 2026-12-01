@@ -228,6 +228,10 @@ def execute(
     interlock_closed: bool = False,
     scenario_contract: TransitionContract | None = None,
     uncertain_once: bool = False,
+    backend_command: list[str] | None = None,
+    certificate: TransitionCertificate | None = None,
+    recover: bool = False,
+    disturb: bool = False,
 ) -> dict[str, Any]:
     if not operator_ack:
         return _result(False, EXIT_INVALID, error="execution requires an explicit operator acknowledgement")
@@ -237,25 +241,32 @@ def execute(
     if executable.physical_realization == "hardware_unvalidated" and not interlock_closed:
         return _result(False, EXIT_INVALID, error="hardware-capable execution requires a closed interlock")
     device_contract = scenario_contract or contract
+    if recover and certificate is None:
+        return _result(False, EXIT_INVALID, error="recovery execution requires the certificate")
+    if recover and (contract.examiner is None or not contract.examiner.credentials):
+        return _result(False, EXIT_INVALID, error="the contract has no examiner credential")
     scenario = DeviceScenario(
         backend_id=executable.backend_id,
         profile=executable.profile,
         contract=device_contract,
         true_initial=true_initial,
         uncertain_once=uncertain_once,
+        allow_disturbance=disturb,
     )
     output.mkdir(parents=True, exist_ok=True)
     journal = output / "journal.jsonl"
     client: InProcessBackend | SubprocessBackend
-    if backend == "subprocess":
+    if backend == "subprocess" or backend_command:
         scenario_path = output / "scenario.json"
         scenario_path.write_bytes(dumps(scenario.model_dump(mode="json")))
-        client = SubprocessBackend(scenario_path)
+        command = [*backend_command, str(scenario_path)] if backend_command else None
+        client = SubprocessBackend(scenario_path, command)
     elif backend == "inprocess":
         client = InProcessBackend(scenario)
     else:
         return _result(False, EXIT_INVALID, error="backend must be inprocess or subprocess")
     session: RuntimeSession | None = None
+    recovery: dict[str, Any] | None = None
     try:
         session = RuntimeSession(client, executable, journal, contract=contract)
         session.connect()
@@ -263,14 +274,83 @@ def execute(
         session.arm(operator_ack=True, interlock_closed=interlock_closed)
         state = session.run()
         evidence = session.evidence()
+        if recover and state.value == "completed" and certificate is not None and contract.examiner is not None:
+            recovery = _execute_correction(client, contract, certificate, evidence, output, disturb=disturb)
     except (OSError, RuntimeError, TimeoutError, ConnectionError) as exc:
-        evidence = _partial_evidence(session, output) if session is not None else None
+        partial = _partial_evidence(session, output) if session is not None else None
         client.close()
-        return _result(False, EXIT_FAULT, error=str(exc)[:400], evidence=evidence)
+        return _result(False, EXIT_FAULT, error=str(exc)[:400], evidence=partial, recovery=recovery)
     client.close()
     (output / "evidence.json").write_bytes(dumps(evidence))
     code = EXIT_OK if state.value == "completed" else EXIT_FAULT
-    return _result(code == EXIT_OK, code, session_state=state.value, divergence=session.divergence, evidence=evidence)
+    if recover and (recovery is None or recovery.get("executed") is not True):
+        code = EXIT_FAULT
+    return _result(
+        code == EXIT_OK,
+        code,
+        session_state=state.value,
+        divergence=session.divergence,
+        evidence=evidence,
+        recovery=recovery,
+    )
+
+
+def _execute_correction(
+    client: InProcessBackend | SubprocessBackend,
+    contract: TransitionContract,
+    certificate: TransitionCertificate,
+    evidence: dict[str, Any],
+    output: Path,
+    *,
+    disturb: bool,
+) -> dict[str, Any]:
+    """Run the certified examiner policy on the same backend that ran the primary."""
+
+    from klein.examiner.runtime import ExaminerRuntime
+
+    examiner_interface = contract.examiner
+    if examiner_interface is None:
+        raise RuntimeError("the contract has no examiner")
+    observations = evidence.get("observations") or []
+    last = observations[-1] if observations else {}
+    signals = last.get("signals") if isinstance(last, dict) else {}
+    symbol = signals.get("examiner_observation") if isinstance(signals, dict) else None
+    if not isinstance(symbol, str):
+        raise RuntimeError("primary evidence has no examiner observation")
+    examiner = ExaminerRuntime(
+        contract,
+        certificate,
+        client,
+        output / "examiner_journal.jsonl",
+        credential=examiner_interface.credentials[0],
+        session_id=str(evidence.get("session_id") or ""),
+    )
+    first = examiner.recover(symbol)
+    second = None
+    if disturb and contract.relapse.enabled and first.get("executed") is True:
+        observed = client.disturb({str(source): str(dest) for source, dest in contract.relapse.transitions.items()})
+        disturbed = observed.get("signals") if isinstance(observed, dict) else {}
+        relapsed = disturbed.get("examiner_observation") if isinstance(disturbed, dict) else None
+        if not isinstance(relapsed, str):
+            raise RuntimeError("disturbance did not disclose an examiner observation")
+        second = examiner.recover_again(relapsed)
+    latest = second if second is not None else first
+    executed = first.get("executed") is True and (second is None or second.get("executed") is True)
+    reserve_path = output / "examiner_journal.reserve.json"
+    reserve = json.loads(reserve_path.read_text(encoding="utf-8")) if reserve_path.is_file() else {}
+    receipt = {
+        "session_id": evidence.get("session_id"),
+        "executed": executed,
+        "consumed": reserve.get("consumed", latest.get("consumed")),
+        "depleted": reserve.get("depleted", []),
+        "receipts": latest.get("receipts"),
+        "physical_execution_proved": False,
+    }
+    (output / "recovery_receipt.json").write_text(
+        json.dumps(receipt, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    return {"executed": executed, "first": first, "second": second, "consumed": receipt["consumed"], "physical_execution_proved": False}
 
 
 def _partial_evidence(session: RuntimeSession, output: Path) -> dict[str, Any] | None:

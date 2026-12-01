@@ -67,6 +67,10 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--operator-ack", action="store_true")
         command.add_argument("--interlock-closed", action="store_true")
         command.add_argument("--uncertain-once", action="store_true", help="Inject one uncertain acknowledgment. This is a simulated fault.")
+        command.add_argument("--backend-command", default="", help="Subprocess backend prefix. The scenario path is appended.")
+        command.add_argument("--certificate", type=Path)
+        command.add_argument("--recover", action="store_true", help="Execute the certified examiner correction on the same backend.")
+        command.add_argument("--disturb", action="store_true", help="After the first correction, apply the declared relapse and correct again.")
 
     inspect = sub.add_parser("inspect", parents=[common], help="Summarize execution evidence.")
     inspect.add_argument("evidence", type=Path)
@@ -110,19 +114,33 @@ def _dispatch(args: argparse.Namespace) -> dict[str, Any]:
             args.output.write_text(json.dumps(result["executable"], indent=2, sort_keys=True) + "\n", encoding="utf-8")
         return result
     if args.command in {"simulate", "run"}:
-        from klein.transition.model import ExecutableContract, TransitionContract
+        import shlex
+
+        from klein.transition.model import (
+            ExecutableContract,
+            TransitionCertificate,
+            TransitionContract,
+        )
 
         contract = TransitionContract.model_validate(json.loads(args.contract.read_text(encoding="utf-8")))
         executable = ExecutableContract.model_validate(json.loads(args.executable.read_text(encoding="utf-8")))
+        certificate = None
+        if args.certificate is not None:
+            certificate = TransitionCertificate.model_validate(json.loads(args.certificate.read_text(encoding="utf-8")))
+        command = shlex.split(args.backend_command, posix=False) if args.backend_command else None
         result = api.execute(
             contract,
             executable,
             args.output,
-            backend=args.backend,
+            backend="subprocess" if command else args.backend,
             true_initial=args.initial,
             operator_ack=bool(args.operator_ack),
             interlock_closed=bool(args.interlock_closed),
             uncertain_once=bool(args.uncertain_once),
+            backend_command=command,
+            certificate=certificate,
+            recover=bool(args.recover),
+            disturb=bool(args.disturb),
         )
         if result.get("ok"):
             args.output.joinpath("contract.json").write_bytes(args.contract.read_bytes())

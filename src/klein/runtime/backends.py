@@ -44,6 +44,9 @@ class InProcessBackend:
     def reset(self) -> dict[str, Any]:
         return self.device.reset()
 
+    def disturb(self, transitions: dict[str, str]) -> dict[str, Any]:
+        return self.device.disturb(transitions)
+
     def close(self) -> None:
         return None
 
@@ -122,6 +125,16 @@ class SubprocessBackend:
 
     def reset(self) -> dict[str, Any]:
         return self._request("reset")
+
+    def disturb(self, transitions: dict[str, str]) -> dict[str, Any]:
+        self._send({"v": 1, "type": "disturb", "corr": 1, "transitions": transitions})
+        reply = self._lines.read(2)
+        if reply.get("type") != "ack" or reply.get("status") != "applied":
+            raise ConnectionError("backend refused the disturbance")
+        observed = self.observation()
+        if not isinstance(observed, dict):
+            raise ConnectionError("disturbance produced no observation")
+        return observed
 
     def close(self) -> None:
         if self.proc.poll() is None:

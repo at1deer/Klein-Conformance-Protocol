@@ -56,6 +56,7 @@ class ExaminerRuntime:
         journal: Path,
         *,
         credential: str,
+        session_id: str | None = None,
     ):
         if contract.examiner is None:
             raise ExaminerError("this contract has no examiner")
@@ -66,6 +67,7 @@ class ExaminerRuntime:
         self.backend = backend
         self.journal_path = journal
         self.credential = credential
+        self.session_id = session_id
         self.consumed: dict[str, int] = dict.fromkeys(contract.examiner.budget, 0)
         self.receipts: list[dict[str, Any]] = []
         self._corr = 0
@@ -168,7 +170,8 @@ class ExaminerRuntime:
     def _view(self, observation: dict[str, Any] | None) -> dict[str, Any]:
         if not isinstance(observation, dict):
             return {"quality": "missing", "symbol": None}
-        signals = observation.get("signals") if isinstance(observation.get("signals"), dict) else {}
+        raw_signals = observation.get("signals")
+        signals: dict[str, Any] = raw_signals if isinstance(raw_signals, dict) else {}
         return {
             "quality": observation.get("quality"),
             "symbol": signals.get("observation"),
@@ -208,8 +211,11 @@ class ExaminerRuntime:
         )
 
     def _record(self, kind: str, payload: dict[str, Any]) -> None:
+        body = dict(payload)
+        if self.session_id and "session_id" not in body:
+            body["session_id"] = self.session_id
         with self.journal_path.open("a", encoding="utf-8") as stream:
-            stream.write(json.dumps({"kind": kind, "payload": payload}, sort_keys=True, default=str) + "\n")
+            stream.write(json.dumps({"kind": kind, "payload": body}, sort_keys=True, default=str) + "\n")
 
 
 def run_recovery_campaign(directory: Path) -> dict[str, Any]:

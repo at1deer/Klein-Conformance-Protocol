@@ -104,6 +104,17 @@ class Device:
             return observation
         if kind == "stop":
             return self._ack(message, "applied", "stop")
+        if kind == "disturb":
+            if self.scenario.get("allow_disturbance") is not True:
+                return self._error("disturbance is not enabled for this scenario", message)
+            raw_transitions = message.get("transitions")
+            transitions: dict[str, Any] = raw_transitions if isinstance(raw_transitions, dict) else {}
+            nxt = transitions.get(self.state)
+            if isinstance(nxt, str) and nxt:
+                self.state = nxt
+            self.pending_observation = _state_field(self.scenario.get("contract") or {}, self.state, "examiner_observation")
+            self.pending_examiner = self.pending_observation
+            return self._ack(message, "applied", "disturbance applied")
         if kind == "reset":
             self.state = str(self.scenario["true_initial"])
             self.disabled.clear()

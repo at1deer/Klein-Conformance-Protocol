@@ -27,6 +27,7 @@ class DeviceScenario(BaseModel):
     uncertain_once: bool = False
     missing_observation_once: bool = False
     energizes_high_voltage: bool = False
+    allow_disturbance: bool = False
     topology: dict[str, Any] = Field(default_factory=dict)
 
 

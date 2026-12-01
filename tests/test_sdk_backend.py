@@ -99,6 +99,14 @@ def test_uncertain_and_repeated_identity_do_not_look_like_success(tmp_path: Path
     assert device.state == state
 
 
+def test_a_disturbance_is_refused_unless_the_scenario_allows_it() -> None:
+    module = _backend()
+    device = module.Device({"true_initial": "idle", "backend_id": "kit", "contract": {"actions": [], "states": []}})
+    reply = device.reply({"v": 1, "type": "disturb", "corr": 1, "transitions": {"idle": "seated"}})
+    assert reply["type"] == "error"
+    assert device.state == "idle"
+
+
 def test_bad_version_duplicate_keys_and_a_foreign_protocol_are_rejected() -> None:
     module = _backend()
     try:

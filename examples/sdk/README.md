@@ -52,3 +52,26 @@ These fields are the fault-injection switches. They are not physical faults.
 An uncertain or missing result is not success. High voltage stays off unless
 the scenario explicitly sets `energizes_high_voltage`, and this template still
 does not energize anything.
+
+## Execute a project that is not a built-in profile
+
+Copy `kcp_backend.py` into an empty directory and author `contract.json`,
+`implementation.json`, and `project.json` there. The host can plan, verify,
+and compile those files, then run them through the copied backend:
+
+```text
+klein run contract.json executable.json --output run --initial STATE --operator-ack --backend-command "python latch_backend.py" --certificate certificate.json --recover --disturb
+```
+
+`--backend-command` is the program prefix. The host appends the scenario path
+and keeps that process open for the primary execution and the examiner
+correction. `--recover` executes the certified examiner policy. `--disturb`
+applies the contract's declared relapse and executes the second correction.
+The device accepts `disturb` only when the scenario sets `allow_disturbance`
+to true, which the host does only because the operator passed `--disturb`.
+
+The run directory then contains `examiner_journal.jsonl` and
+`recovery_receipt.json`. Both carry the primary session id. Export that
+directory with `klein export-package` and verify the `.kcpp` in another
+process. A modeled observation is still not a measurement, and
+`physical_execution_proved` stays false.

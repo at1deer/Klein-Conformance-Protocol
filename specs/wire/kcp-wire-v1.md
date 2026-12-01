@@ -28,6 +28,11 @@ independent of Python pickling.
 | `observation` | device to host | `seq`, `quality`, `signals` |
 | `stop` | host to device | `corr` |
 | `reset` | host to device | `corr` |
+| `disturb` | host to device | `corr`, `transitions` |
+
+`disturb` is a host-injected relapse. A device accepts it only when its
+scenario sets `allow_disturbance` to true. Applying it is not a measurement
+and does not prove physical execution.
 | `error` | device to host | `message` |
 
 `ack.status` is `applied`, `rejected`, or `uncertain`.
