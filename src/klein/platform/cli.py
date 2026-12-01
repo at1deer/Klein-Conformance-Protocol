@@ -164,7 +164,10 @@ def _dispatch(args: argparse.Namespace) -> dict[str, Any]:
     if args.command == "demo":
         from klein.demo.flagship import run_flagship
 
-        report = run_flagship(args.output)
+        try:
+            report = run_flagship(args.output)
+        except RuntimeError as exc:
+            return {"ok": False, "exit_code": api.EXIT_FAULT, "error": str(exc)}
         return {"ok": bool(report.get("ok")), "exit_code": 0 if report.get("ok") else 4, "report": str(args.output / "REPORT.md"), **report}
     return {"ok": False, "exit_code": api.EXIT_INVALID, "error": "unknown command"}
 

@@ -116,6 +116,8 @@ def _executed(directory: Path, contract: Any, *, true_initial: str, backend: str
         true_initial=true_initial,
         operator_ack=True,
     )
+    if not isinstance(ran.get("evidence"), dict):
+        raise RuntimeError(str(ran.get("error") or "execution produced no evidence"))
     ran["plan"] = planned
     return ran
 

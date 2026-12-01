@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from klein.demo.flagship import run_flagship
 from klein.platform import api
 from klein.platform.assurance import sign_document, verify_attestation, verify_timestamp
@@ -145,3 +147,5 @@ def test_flagship_simulation_is_repeatable(tmp_path: Path) -> None:
     assert report["physical_execution_proved"] is False
     assert report["ok"] is True
     assert "This is a simulation" in (tmp_path / "REPORT.md").read_text(encoding="utf-8")
+    with pytest.raises(RuntimeError, match="existing execution journal"):
+        run_flagship(tmp_path)
