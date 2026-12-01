@@ -260,6 +260,30 @@ Limitations:
 - The independent backend implements the discrete contract carried in the scenario. It does not emulate DMF electrical faults or a network transport.
 - There is no generated client library for languages other than the Rust server and the Python host. The wire specification is the contract those clients must follow.
 
-## NIGHT-010 through NIGHT-018
+## NIGHT-010 — Historical records stay historical
+
+Status: COMPLETE WITH DECLARED SCOPE
+
+Commit: recorded after this checkpoint is created.
+
+Implementation:
+
+- `klein.evidence.bridge.v1` cites a platform bundle, a `.kcprun` bundle, a HAIL trace, and a signed manifest by project-relative path and raw SHA-256.
+- The bridge states four fixed meanings: a certificate is planning, a journal is not a physical measurement, historical files keep their own verifiers, and the bridge proves no physical execution.
+- Rewriting those sentences, changing a digest, escaping the project, or claiming physical execution fails the citation check.
+- Citation success does not run, replace, or authorize the historical verifier.
+
+Tests:
+
+- `tests/test_evidence_bridge.py` checks a real fixture directory, a digest mismatch, rewritten semantics, and a path escape.
+- The same fixture still passes `verify_run_bundle` before and after the citation is built.
+- Full Python suite: 537 passed, 3 skipped, on Windows/Python 3.12.
+
+Limitations:
+
+- The bridge does not copy HAIL events into a platform bundle or the reverse. The two formats remain separate and are linked only by citation.
+- Historical authorization remains the `.kcprun` result. A matching citation is not that authorization.
+
+## NIGHT-011 through NIGHT-018
 
 Status: NOT STARTED
