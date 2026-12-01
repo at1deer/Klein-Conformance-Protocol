@@ -405,7 +405,7 @@ Limitations:
 
 Status: COMPLETE WITH DECLARED SCOPE
 
-Commit: recorded after this checkpoint is created.
+Commit: `26894bc08e17b542c7d77e880b2b6ce1fe8a737d`
 
 Implementation:
 
