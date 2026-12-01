@@ -14,7 +14,7 @@ The Night Shift candidate, `main`, the published `v1.0.0a2` tag, and the researc
 
 Status: COMPLETE WITH DECLARED SCOPE
 
-Commit: recorded after this checkpoint is created.
+Commit: `c727c4e40b8a9b3391927c4a922b3a53bfe4e6af`
 
 Implementation:
 
