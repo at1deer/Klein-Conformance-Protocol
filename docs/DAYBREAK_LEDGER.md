@@ -274,6 +274,23 @@ Limitations:
 
 Next action: DAY-009, an installable Windows application that opens Studio without a terminal.
 
-## DAY-009 through DAY-019
+## DAY-009 — Installable Windows application
+
+Status: PARTIAL
+
+Commit: `d34dd34ddf8583060a73bcc9dd69aad18f3bfe6f`
+
+Implementation:
+
+- `klein-studio-app` is a windowless package entry. It binds Studio to `127.0.0.1` and can open that page in the browser. It has no hardware flag.
+- `tests/test_platform_surfaces.py` starts it on an ephemeral port with the browser disabled and reads the page.
+
+Blocker:
+
+- No Inno Setup, WiX, or MSIX compiler is installed, so a standalone Windows installer was not built. The entry point is installed by the existing Python package, not by a double-click installer.
+
+Next action: DAY-010, generalized substrate design search. Return to the installer only when a compiler is available.
+
+## DAY-010 through DAY-019
 
 Status: NOT STARTED
