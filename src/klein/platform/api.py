@@ -305,7 +305,25 @@ def verify_certificate(contract_path: Path, certificate_path: Path) -> dict[str,
     except (OSError, ValueError) as exc:
         return _result(False, EXIT_INVALID, error=str(exc)[:300])
     replay = replay_certificate(contract, certificate)
-    return _result(replay.ok, EXIT_OK if replay.ok else EXIT_REJECTED, reason=replay.reason, checked_leaves=replay.checked_leaves)
+    reported = replay.reported_search
+    return _result(
+        replay.ok,
+        EXIT_OK if replay.ok else EXIT_REJECTED,
+        reason=replay.reason,
+        checked_leaves=replay.checked_leaves,
+        infeasibility_independently_proved=False,
+        claims=[{"name": claim.name, "verdict": claim.verdict, "reason": claim.reason} for claim in replay.claims],
+        reported_search=None
+        if reported is None
+        else {
+            "status": reported.status,
+            "search_complete": reported.search_complete,
+            "termination_reason": reported.termination_reason,
+            "explored_beliefs": reported.explored_beliefs,
+            "expansions": reported.expansions,
+            "independently_witnessed": False,
+        },
+    )
 
 
 def verify_bundle(path: Path, trust_policy: Path | None) -> dict[str, Any]:

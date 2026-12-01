@@ -8,10 +8,18 @@ from klein.transition.model import SearchLimits
 from klein.transition.planner import solve_contract
 
 
-def _verdict(result: ReplayResult, name: str) -> str:
+def _claim(result: ReplayResult, name: str) -> tuple[str, str]:
     found = [claim for claim in result.claims if claim.name == name]
     assert len(found) == 1
-    return found[0].verdict
+    return found[0].verdict, found[0].reason
+
+
+def _verdict(result: ReplayResult, name: str) -> str:
+    return _claim(result, name)[0]
+
+
+def _reason(result: ReplayResult, name: str) -> str:
+    return _claim(result, name)[1]
 
 
 def test_an_honest_ambiguous_certificate_rejects_recovery_without_rejecting_the_walk() -> None:
@@ -22,7 +30,10 @@ def test_an_honest_ambiguous_certificate_rejects_recovery_without_rejecting_the_
     assert _verdict(result, "independent_recovery") == "rejected"
     assert _verdict(result, "optimality") == "not_evaluated"
     assert _verdict(result, "exhaustive_infeasibility") == "not_evaluated"
-    assert _verdict(result, "search_completeness") == "established"
+    assert _verdict(result, "search_completeness") == "not_evaluated"
+    assert result.reported_search is not None
+    assert result.reported_search.independently_witnessed is False
+    assert "did not witness the search" in _reason(result, "search_completeness")
 
 
 def test_a_separated_certificate_establishes_recovery_and_not_optimality() -> None:
@@ -56,5 +67,10 @@ def test_an_interrupted_search_does_not_evaluate_feasibility() -> None:
     assert result.ok
     assert result.reason == "inconclusive"
     assert _verdict(result, "primary_feasibility") == "not_evaluated"
-    assert _verdict(result, "search_completeness") == "established"
+    assert _verdict(result, "search_completeness") == "not_evaluated"
+    assert result.reported_search is not None
+    assert result.reported_search.status == "resource_limit"
+    assert result.reported_search.search_complete is False
+    assert result.reported_search.independently_witnessed is False
+    assert "did not witness the search" in _reason(result, "search_completeness")
     assert _verdict(result, "exhaustive_infeasibility") == "not_evaluated"

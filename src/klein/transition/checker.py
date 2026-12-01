@@ -47,12 +47,29 @@ class Claim:
 
 
 @dataclass(frozen=True)
+class ReportedSearch:
+    """Search metadata copied from the certificate.
+
+    ``independently_witnessed`` stays false. The checker does not re-run the
+    search, so a producer's completion or resource-limit flag is not a proof.
+    """
+
+    status: str
+    search_complete: bool
+    termination_reason: str
+    explored_beliefs: int
+    expansions: int
+    independently_witnessed: bool = False
+
+
+@dataclass(frozen=True)
 class ReplayResult:
     ok: bool
     reason: str
     checked_leaves: int
     infeasibility_independently_proved: bool = False
     claims: tuple[Claim, ...] = ()
+    reported_search: ReportedSearch | None = None
 
 
 def replay_certificate(contract: TransitionContract, certificate: TransitionCertificate) -> ReplayResult:
@@ -79,6 +96,8 @@ def replay_certificate(contract: TransitionContract, certificate: TransitionCert
             raise _ReplayError("preparation_budget")
         if certificate.reserve.preparation != dict(sorted(contract.preparation_cost.items())):
             raise _ReplayError("preparation_hidden")
+        if budget_dict(order, prepared) != certificate.reserve.primary_initial:
+            raise _ReplayError("reserve_mismatch")
         leaves, traced, remaining = _walk(
             contract,
             certificate.policy,
@@ -126,6 +145,14 @@ def _with_claims(
         result.checked_leaves,
         False,
         _claims(contract, certificate, result),
+        ReportedSearch(
+            status=certificate.status,
+            search_complete=certificate.search_complete,
+            termination_reason=certificate.termination_reason,
+            explored_beliefs=certificate.explored_beliefs,
+            expansions=certificate.expansions,
+            independently_witnessed=False,
+        ),
     )
 
 
@@ -145,13 +172,15 @@ def _claims(
         for name in _CLAIM_NAMES:
             put(name, "not_evaluated", "digest_mismatch")
         return tuple(found[name] for name in _CLAIM_NAMES)
-    incomplete = certificate.status == "resource_limit" and not certificate.search_complete and certificate.policy is None
-    if incomplete:
-        put("search_completeness", "established", "the bounded search stopped before it finished")
-    elif certificate.search_complete and certificate.status != "resource_limit":
-        put("search_completeness", "established", "the bounded search finished")
-    else:
-        put("search_completeness", "rejected", result.reason)
+    reported = "true" if certificate.search_complete else "false"
+    put(
+        "search_completeness",
+        "not_evaluated",
+        (
+            f"reported status={certificate.status} search_complete={reported} "
+            f"termination={certificate.termination_reason}; the checker did not witness the search"
+        ),
+    )
     put("exhaustive_infeasibility", "not_evaluated", "this certificate carries no losing-belief witness")
     if certificate.optimality == "not_applicable":
         put("optimality", "not_evaluated", "no policy is offered")

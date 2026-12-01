@@ -69,30 +69,34 @@ Limitations:
 
 Next action: DAY-003, make the Rust verifier consume the same portable artifacts and reject the same forged certificates.
 
-## DAY-003 — Rust journal lines reject duplicate JSON keys
+## DAY-003 — Rust replays a certificate instead of trusting its status word
 
-Status: PARTIAL
+Status: COMPLETE WITH DECLARED SCOPE
 
-Commit: `6a6460609768f4b452b38fe493afe9a83ae86d5a`
+Commit: recorded after this checkpoint is created.
 
 Implementation:
 
-- The Rust platform journal parser no longer uses `serde_json`'s last-key-wins behavior for a journal line.
-- `parse_strict_json` scans each line and rejects a repeated object key, including a key nested in `payload`, before the value is accepted.
-- Distinct keys still parse. The locked Rust suite passed: 11 library tests and 13 cross-language tests.
+- `verifiers/rust/src/certificate.rs` reconstructs reachable beliefs from the contract and the supplied policy. It checks the initial belief, action availability, observation branches, goals, deadlines, resource reserves, protected distinctions, merged examiner transcripts, first recovery, and relapsed recovery. It does not read planner memory and it does not call Python.
+- A producer's `search_complete`, expansion count, or resource-limit status is copied into `reported_search` with `independently_witnessed: false`. The `search_completeness` claim stays `not_evaluated`. Feasibility is established only by the replay. Optimality and exhaustive infeasibility stay unevaluated. There is still no losing-belief witness, and `infeasibility_independently_proved` stays false.
+- The Rust CLI now accepts the documents themselves: `verify-certificate`, `verify-binding`, and `verify-execution`. Strict JSON parsing rejects a repeated object key before replay. An unsupported schema or a physical-execution claim is refused.
+- The same artifacts are submitted to both implementations. Forged statuses, missing branches, unknown actions, false reserves, a hidden protection failure, omitted relapse cases, a lied search-completion flag, duplicate keys, an unknown schema, and a non-zip archive are rejected. Eight seeded false reserves are rejected. Where both sides agree, the pinned cases also name the reason that the replay actually supports.
 
 Tests:
 
-- `verifiers/rust` `platform::strict_json_tests`
-- `cargo test --locked`
+- `tests/test_certificate_parity.py`
+- `tests/test_certificate_ledger.py`
+- `cargo test --locked` from `verifiers/rust`: 13 library tests and 13 cross-language tests.
+- Full Python suite: 565 passed, 3 historical skips, on Windows/Python 3.12.
 
 Limitations:
 
-- The Rust verifier still checks the fixture tasks from NIGHT-008. It does not yet replay a full platform bundle, certificate, or examiner journal on its own.
-- A journal line with a repeated `kind` member is `journal_unreadable` in both Python and Rust. Forged policies, missing branches, and full bundle replay are not in that comparison yet.
-- This is not a claim that the two verifiers agree on every supported verdict.
+- The historical `.kcprun` verifier still checks archive structure, digests, and trust policy. It does not run this policy replay, because that older bundle is not a transition certificate.
+- A lied expansion count does not become a proof, and it also does not by itself fail the replay. The checker did not witness the search, so it cannot know the true count.
+- Exhaustive infeasibility is not certified.
+- This is not a claim that every contract is tractable, or that the two verifiers agree on schemas neither one implements.
 
-Next action: feed the same contract, certificate, journal, and forged policy to both verifiers, and make the Rust checker reconstruct the policy instead of trusting fixture fields.
+Next action: DAY-004, one versioned execution package whose records are bound to the same execution rather than merely cited as files.
 
 ## DAY-004 through DAY-019
 

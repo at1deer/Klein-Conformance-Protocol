@@ -1,4 +1,5 @@
 pub mod backend;
+pub mod certificate;
 pub mod bundle;
 pub mod canonical;
 pub mod capabilities;

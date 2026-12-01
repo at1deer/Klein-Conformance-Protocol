@@ -94,6 +94,36 @@ fn binding(fixture: &Value) -> Value {
     }
 }
 
+pub fn verify_recorded_execution(
+    contract: &Value,
+    certificate: &Value,
+    executable: &Value,
+    evidence: &Value,
+    journal_text: &str,
+) -> Value {
+    journal(&json!({
+        "contract": contract,
+        "certificate": certificate,
+        "executable": executable,
+        "evidence": evidence,
+        "journal": journal_text,
+    }))
+}
+
+pub fn verify_binding_documents(
+    contract: &Value,
+    certificate: &Value,
+    executable: &Value,
+    implementation: &Value,
+) -> Value {
+    binding(&json!({
+        "contract": contract,
+        "certificate": certificate,
+        "executable": executable,
+        "implementation": implementation,
+    }))
+}
+
 fn journal(fixture: &Value) -> Value {
     let evidence = &fixture["evidence"];
     let validation = evidence
@@ -434,7 +464,7 @@ fn walk(
     Ok(())
 }
 
-fn policy_terminals<'a>(
+pub(crate) fn policy_terminals<'a>(
     contract: &Value,
     policy: Option<&'a Value>,
     worlds: &BTreeSet<String>,
@@ -465,7 +495,7 @@ fn policy_terminals<'a>(
     found
 }
 
-fn group_histories(contract: &Value, traced: &[(BTreeSet<String>, Vec<String>)]) -> Vec<Value> {
+pub(crate) fn group_histories(contract: &Value, traced: &[(BTreeSet<String>, Vec<String>)]) -> Vec<Value> {
     let mut buckets: BTreeMap<Vec<String>, BTreeSet<String>> = BTreeMap::new();
     let mut observations: BTreeMap<Vec<String>, String> = BTreeMap::new();
     for (worlds, trace) in traced {
@@ -488,7 +518,7 @@ fn group_histories(contract: &Value, traced: &[(BTreeSet<String>, Vec<String>)])
         .collect()
 }
 
-fn protection_holds(
+pub(crate) fn protection_holds(
     contract: &Value,
     traced: &[(BTreeSet<String>, Vec<String>)],
     groups: &[Value],
@@ -541,7 +571,7 @@ fn protection_holds(
     true
 }
 
-fn relapsed_sets(contract: &Value, cases: &Value) -> Vec<Value> {
+pub(crate) fn relapsed_sets(contract: &Value, cases: &Value) -> Vec<Value> {
     let examiner = contract.get("examiner");
     let relapse = contract.get("relapse");
     if examiner.is_none() || relapse.and_then(|item| item.get("enabled")) != Some(&json!(true)) {
@@ -781,7 +811,7 @@ fn parse_journal(text: &str) -> Result<Vec<Value>, ()> {
         if line.trim().is_empty() {
             continue;
         }
-        let value = parse_strict_json(line)?;
+        let value = parse_strict_json(line).map_err(|_| ())?;
         if !value.get("kind").is_some_and(Value::is_string)
             || !value.get("payload").is_some_and(Value::is_object)
         {
@@ -1194,19 +1224,26 @@ fn string_set(value: Option<&Value>) -> BTreeSet<String> {
         .collect()
 }
 
-fn parse_strict_json(input: &str) -> Result<Value, ()> {
-    let mut scanner = JsonScanner { bytes: input.as_bytes(), index: 0 };
-    scanner.parse_value()?;
+pub(crate) fn parse_strict_json(input: &str) -> Result<Value, &'static str> {
+    let mut scanner = JsonScanner {
+        bytes: input.as_bytes(),
+        index: 0,
+        failure: "malformed_json",
+    };
+    if scanner.parse_value().is_err() {
+        return Err(scanner.failure);
+    }
     scanner.skip_ws();
     if scanner.index != scanner.bytes.len() {
-        return Err(());
+        return Err("malformed_json");
     }
-    serde_json::from_str(input).map_err(|_| ())
+    serde_json::from_str(input).map_err(|_| "malformed_json")
 }
 
 struct JsonScanner<'a> {
     bytes: &'a [u8],
     index: usize,
+    failure: &'static str,
 }
 
 impl JsonScanner<'_> {
@@ -1236,6 +1273,7 @@ impl JsonScanner<'_> {
             self.skip_ws();
             let key = self.parse_string()?;
             if !keys.insert(key) {
+                self.failure = "duplicate_json_key";
                 return Err(());
             }
             self.skip_ws();
