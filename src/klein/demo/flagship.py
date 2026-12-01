@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from klein.examiner.runtime import run_recovery_campaign
 from klein.platform.api import compile_paths, execute, export_run, plan_path, recover, verify_bundle
 from klein.profiles.reference import discrete_implementation
 from klein.transition.examples import conventional_probe, recovery_contract
@@ -31,6 +32,7 @@ def run_flagship(output: Path) -> dict[str, Any]:
         _examiner_symbol(corrected["evidence"]),
     )
     repeated = _planned(output / "repeated", recovery_contract(separate=True, reserve=2))
+    campaign = run_recovery_campaign(output / "examiner")
     exported = export_run(output / "corrected", output / "flagship.kcpb", sign=True)
     verified = verify_bundle(output / "flagship.kcpb", Path(str(exported["trust_policy"])))
     report = {
@@ -56,6 +58,7 @@ def run_flagship(output: Path) -> dict[str, Any]:
             "second_recovery_status": repeated["second_recovery_status"],
             "resources": _resources(repeated),
         },
+        "examiner_execution": campaign,
         "verification": verified,
     }
     (output / "results.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -67,6 +70,11 @@ def run_flagship(output: Path) -> dict[str, Any]:
         and corrected_decision["status"] == "feasible"
         and corrected["plan"]["second_recovery_status"] == "infeasible"
         and repeated["second_recovery_status"] == "feasible"
+        and campaign["ambiguous"]["executed"] is False
+        and campaign["depleted"]["executed"] is True
+        and campaign["depleted"]["second_status"] == "infeasible"
+        and campaign["repeated"]["executed"] is True
+        and campaign["repeated"]["second_status"] == "executed"
         and verified["ok"]
     )
     report["ok"] = ok

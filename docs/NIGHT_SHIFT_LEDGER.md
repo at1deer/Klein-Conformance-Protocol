@@ -109,7 +109,7 @@ Limitations:
 
 Status: COMPLETE
 
-Commit: recorded after this checkpoint is created.
+Commit: `0c2052c20f5bf8437c1658e47d4ae8bed2dd1bf0`
 
 Implementation:
 
@@ -136,6 +136,33 @@ Limitations:
 - The subprocess queue bound is enforced by the host reader. A peer that ignores the limit is disconnected rather than parsed.
 - Crash reconciliation reports `unknown` for an outstanding non-retryable submit. It does not yet restart the backend process automatically.
 
-## NIGHT-005 through NIGHT-018
+## NIGHT-005 — The examiner must actually act
+
+Status: COMPLETE
+
+Commit: recorded after this checkpoint is created.
+
+Implementation:
+
+- `ExaminerRuntime` accepts only a credential named by the examiner interface. It keeps a separate journal and a reserve ledger.
+- Recovery commands are limited to the examiner's declared actions. The journal records the examiner observation and the branch symbol. It does not record the simulator's hidden state.
+- An ambiguous observation executes nothing.
+- A separated observation executes the recovery policy. With a reserve of one, the execution consumes that unit and a second disturbance does not execute.
+- With a reserve of two, the second recovery is reconstructed from every verified first-recovery case that shares the examiner's own action trace and the observed relapse symbol. A caller cannot pass a shorter case list.
+- Predicted remaining reserve and actually consumed reserve are stored as different numbers.
+- The flagship demonstration now runs these three executions. They are simulations.
+
+Tests:
+
+- `tests/test_examiner_runtime.py` covers the ambiguous refusal, depletion, funded second recovery, and a rejected credential.
+- The flagship workflow passed with the new execution checks.
+- Full Python suite: 520 passed, 7 skipped, on Windows/Python 3.12.
+
+Limitations:
+
+- The disturbance between recoveries is injected by the host scenario through `ReferenceDevice.disturb`. The examiner runtime has no method that applies a relapse.
+- Second-recovery execution follows the certificate's relapsed information set. It does not search for a new plan at runtime.
+
+## NIGHT-006 through NIGHT-018
 
 Status: NOT STARTED

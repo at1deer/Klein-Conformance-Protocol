@@ -126,6 +126,17 @@ class ReferenceDevice:
     def stop(self) -> dict[str, Any]:
         return {"v": 1, "type": "ack", "status": "applied", "operation": "stop"}
 
+    def disturb(self, relapse: dict[str, str]) -> dict[str, Any]:
+        """Host-injected disturbance. The examiner runtime cannot call this."""
+
+        self.state = relapse.get(self.state, self.state)
+        dest = self.scenario.contract.state_map()[self.state]
+        self.pending_observation = {
+            "observation": dest.examiner_observation,
+            "examiner_observation": dest.examiner_observation,
+        }
+        return self.observation()
+
     def reset(self) -> dict[str, Any]:
         self.state = self.scenario.true_initial
         self.disabled.clear()
