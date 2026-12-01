@@ -102,7 +102,7 @@ Next action: DAY-004, one versioned execution package whose records are bound to
 
 Status: COMPLETE WITH DECLARED SCOPE
 
-Commit: recorded after this checkpoint is created.
+Commit: `9b50a4acafe28704cabc971ca78cceb88236af49`
 
 Implementation:
 
