@@ -14,6 +14,7 @@ TOOLS = [
     {"name": "list_profiles", "description": "List reference substrate profiles."},
     {"name": "plan_contract", "description": "Plan a transition contract JSON object."},
     {"name": "revise_recovery", "description": "Search a bounded recovery-design family, execute the accepted simulation, and export it."},
+    {"name": "generate_design", "description": "Apply admissible edits to a contract and keep the first one whose repeated recovery is feasible."},
 ]
 
 
@@ -62,6 +63,40 @@ def _call(params: dict[str, Any]) -> dict[str, Any]:
                         {
                             "ok": report["ok"],
                             "attempt_1": report.get("attempt_1"),
+                            "selected": report.get("selected"),
+                            "physical_execution_proved": False,
+                        }
+                    ),
+                }
+            ]
+        }
+    if name == "generate_design":
+        from klein.ai.generate import generate_design
+        from klein.transition.examples import recovery_contract
+        from klein.transition.model import TransitionContract
+
+        supplied = (params.get("arguments") or {}).get("contract")
+        contract = (
+            TransitionContract.model_validate(supplied)
+            if isinstance(supplied, dict)
+            else recovery_contract(separate=False, reserve=1)
+        )
+        report = generate_design(contract)
+        return {
+            "content": [
+                {
+                    "type": "text",
+                    "text": json.dumps(
+                        {
+                            "ok": report["ok"],
+                            "attempts": [
+                                {
+                                    "edits": attempt["edits"],
+                                    "status": attempt["status"],
+                                    "second_recovery_status": attempt["second_recovery_status"],
+                                }
+                                for attempt in report["attempts"]
+                            ],
                             "selected": report.get("selected"),
                             "physical_execution_proved": False,
                         }

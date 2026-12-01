@@ -113,6 +113,9 @@ class StudioHandler(BaseHTTPRequestHandler):
         if path == "/api/v1/validate":
             self._validate(body)
             return
+        if path == "/api/v1/design":
+            self._design(body)
+            return
         if path == "/api/v1/plan":
             self._plan(body)
             return
@@ -126,6 +129,21 @@ class StudioHandler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt: str, *args: Any) -> None:
         return None
+
+    def _design(self, body: dict[str, Any]) -> None:
+        from klein.ai.generate import generate_design
+        from klein.transition.model import TransitionContract
+
+        raw = body.get("contract")
+        if not isinstance(raw, dict):
+            self._json(400, {"ok": False, "error": "contract is required", "physical_execution_proved": False})
+            return
+        try:
+            report = generate_design(TransitionContract.model_validate(raw))
+        except ValueError as exc:
+            self._json(200, {"ok": False, "error": str(exc)[:300], "physical_execution_proved": False})
+            return
+        self._json(200, report)
 
     def _validate(self, body: dict[str, Any]) -> None:
         from klein.transition.model import TransitionContract

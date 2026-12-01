@@ -104,6 +104,25 @@ document.querySelector("#undo").addEventListener("click", () => {
   state.contract = JSON.parse(previous);
   showContract();
 });
+document.querySelector("#design").addEventListener("click", async () => {
+  if (!state.contract) return;
+  status.textContent = "Searching admissible edits…";
+  const response = await fetch("/api/v1/design", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ contract: state.contract }),
+  });
+  const payload = await response.json();
+  if (!payload.ok || !payload.contract) {
+    status.textContent = payload.reason || payload.error || "No admissible edit preserved repeated recovery.";
+    result.textContent = JSON.stringify({ attempts: payload.attempts, physical_execution_proved: false }, null, 2);
+    return;
+  }
+  remember();
+  state.contract = payload.contract;
+  showContract();
+  status.textContent = `Selected edits ${payload.selected.edits.join(", ")}. This is still a planning model.`;
+});
 document.querySelector("#plan").addEventListener("click", async () => {
   status.textContent = "Planning…";
   const response = await fetch("/api/v1/plan", {

@@ -55,7 +55,13 @@ def test_mcp_lists_profiles_and_does_not_expose_actuation() -> None:
     names = [tool["name"] for tool in listed["result"]["tools"]]
     assert "list_profiles" in names
     assert "revise_recovery" in names
+    assert "generate_design" in names
     assert "arm_hardware" not in names
+    generated = handle({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "generate_design"}})
+    generated_body = json.loads(generated["result"]["content"][0]["text"])
+    assert generated_body["ok"] is True
+    assert generated_body["physical_execution_proved"] is False
+    assert generated_body["selected"]["edits"]
     revised = handle({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "revise_recovery"}})
     body = json.loads(revised["result"]["content"][0]["text"])
     assert body["ok"] is True
