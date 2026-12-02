@@ -15,6 +15,17 @@ use crate::manifest::{validate_manifest_payload, verify_manifest_signature};
 use crate::registry::resolve_manifest_identity_with_policy;
 use crate::trust_policy::{authorize, authorize_with_registry_key};
 
+const MAX_BUNDLE_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_BUNDLE_MEMBERS: usize = 64;
+const MAX_BUNDLE_MANIFEST_BYTES: u64 = 1024 * 1024;
+
+#[derive(Debug, Default)]
+pub struct VerifyOptions<'a> {
+    pub trust_policy: Option<&'a Path>,
+    pub require_signed_registry: bool,
+    pub require_backend_capabilities: bool,
+}
+
 #[derive(Debug)]
 pub struct BundleVerification {
     pub trusted_key_ids: Vec<String>,
@@ -47,6 +58,10 @@ impl IndependentVerifierResult {
 
 pub fn verify_bundle(path: &Path) -> Result<BundleVerification> {
     let result = verify_bundle_result(path);
+    verification_summary(result)
+}
+
+pub fn verification_summary(result: IndependentVerifierResult) -> Result<BundleVerification> {
     if result.ok() {
         let trusted_key_ids = result
             .bindings
@@ -71,6 +86,13 @@ pub fn verify_bundle(path: &Path) -> Result<BundleVerification> {
 }
 
 pub fn verify_bundle_result(path: &Path) -> IndependentVerifierResult {
+    verify_bundle_result_with_options(path, &VerifyOptions::default())
+}
+
+pub fn verify_bundle_result_with_options(
+    path: &Path,
+    options: &VerifyOptions<'_>,
+) -> IndependentVerifierResult {
     let mut result = IndependentVerifierResult {
         result_version: "klein.independent_verifier_result.v1".to_string(),
         overall_status: "fail".to_string(),
@@ -90,13 +112,19 @@ pub fn verify_bundle_result(path: &Path) -> IndependentVerifierResult {
         return result;
     }
     result.bundle_format = Some("zip".to_string());
-    if let Err(error) = verify_bundle_into(path, &mut result) {
+    if let Err(error) = verify_bundle_into(path, options, &mut result) {
         if result.errors.is_empty() {
-            result.fail("bundle_schema", "RUN_BUNDLE_INVALID", &error.to_string());
+            let message = error.to_string();
+            let code = if message == "RUN_BUNDLE_LIMIT_EXCEEDED" {
+                "RUN_BUNDLE_LIMIT_EXCEEDED"
+            } else {
+                "RUN_BUNDLE_INVALID"
+            };
+            result.fail("bundle_schema", code, &message);
         }
         return result;
     }
-    result.overall_status = if all_required_pass(&result.checks) {
+    result.overall_status = if result.errors.is_empty() && all_required_pass(&result.checks) {
         "pass".to_string()
     } else {
         "fail".to_string()
@@ -104,7 +132,14 @@ pub fn verify_bundle_result(path: &Path) -> IndependentVerifierResult {
     result
 }
 
-fn verify_bundle_into(path: &Path, result: &mut IndependentVerifierResult) -> Result<()> {
+fn verify_bundle_into(
+    path: &Path,
+    options: &VerifyOptions<'_>,
+    result: &mut IndependentVerifierResult,
+) -> Result<()> {
+    if std::fs::metadata(path)?.len() > MAX_BUNDLE_BYTES {
+        return Err(err("RUN_BUNDLE_LIMIT_EXCEEDED"));
+    }
     if let Some(name) = duplicate_member_name(path)? {
         result.fail(
             "bundle_schema",
@@ -313,7 +348,29 @@ fn verify_bundle_into(path: &Path, result: &mut IndependentVerifierResult) -> Re
     result.set_check("run_manifest_signature", "pass");
     copy_payload_bindings(result, &manifest);
 
-    let policy: Value = match serde_json::from_slice(&read_member(&mut archive, policy_entry)?) {
+    let policy_bytes = match options.trust_policy {
+        Some(external) => match read_bounded_file(external) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                result.fail(
+                    "trust_policy_schema",
+                    "TRUST_POLICY_INVALID",
+                    &error.to_string(),
+                );
+                return Ok(());
+            }
+        },
+        None => read_member(&mut archive, policy_entry)?,
+    };
+    result.set_binding(
+        "trust_policy_source",
+        Value::String(if options.trust_policy.is_some() {
+            "externally_supplied".to_string()
+        } else {
+            "bundled".to_string()
+        }),
+    );
+    let policy: Value = match serde_json::from_slice(&policy_bytes) {
         Ok(value) => value,
         Err(error) => {
             result.fail(
@@ -347,6 +404,17 @@ fn verify_bundle_into(path: &Path, result: &mut IndependentVerifierResult) -> Re
         result.set_check("backend_identity_registry", "pass");
         match resolve_manifest_identity_with_policy(&registry, &manifest, Some(&policy)) {
             Ok(identity) => {
+                if (options.require_signed_registry
+                    || (options.trust_policy.is_some() && authorize(&policy, &manifest).is_err()))
+                    && identity.registry_provenance_status != "trusted"
+                {
+                    result.fail(
+                        "backend_identity_resolution",
+                        "BACKEND_REGISTRY_PROVENANCE_REQUIRED",
+                        "a registry key requires trusted signed provenance in this verification",
+                    );
+                    return Ok(());
+                }
                 result.set_check("backend_identity_resolution", "pass");
                 result.set_binding("identity_status", Value::String("resolved".to_string()));
                 result.set_binding(
@@ -396,6 +464,14 @@ fn verify_bundle_into(path: &Path, result: &mut IndependentVerifierResult) -> Re
             }
         }
     } else {
+        if options.require_signed_registry {
+            result.fail(
+                "backend_identity_registry",
+                "BACKEND_IDENTITY_REGISTRY_REQUIRED",
+                "trusted signed registry is required",
+            );
+            return Ok(());
+        }
         result.set_check("backend_identity_registry", "not_applicable");
         result.set_check("backend_identity_resolution", "not_applicable");
         None
@@ -491,10 +567,34 @@ fn verify_bundle_into(path: &Path, result: &mut IndependentVerifierResult) -> Re
             }
             Err(error) => {
                 let code = error.to_string();
+                result.set_binding("backend_capabilities_present", Value::Bool(true));
+                result.set_binding("backend_capability_error_code", Value::String(code.clone()));
                 result.fail("trust_policy_authorization", &code, &code);
                 return Ok(());
             }
         }
+    } else if options.require_backend_capabilities {
+        result.set_binding(
+            "backend_capability_signature_status",
+            Value::String("missing".to_string()),
+        );
+        result.set_binding(
+            "backend_capability_trust_status",
+            Value::String("untrusted".to_string()),
+        );
+        result.set_binding(
+            "backend_capability_scope_status",
+            Value::String("fail".to_string()),
+        );
+        result.set_binding(
+            "backend_capability_error_code",
+            Value::String("BACKEND_CAPABILITY_REQUIRED".to_string()),
+        );
+        result.fail(
+            "trust_policy_authorization",
+            "BACKEND_CAPABILITY_REQUIRED",
+            "backend capability declaration is required",
+        );
     }
     if entries
         .get("conformance_report")
@@ -534,12 +634,22 @@ fn validate_members(
     archive: &mut ZipArchive<File>,
 ) -> std::result::Result<HashSet<String>, Diagnostic> {
     let mut seen = HashSet::new();
+    let mut total = 0_u64;
+    if archive.len() > MAX_BUNDLE_MEMBERS {
+        return Err(limit_diagnostic());
+    }
     for index in 0..archive.len() {
         let file = archive.by_index(index).map_err(|error| Diagnostic {
             check: "bundle_schema".to_string(),
             error_code: "RUN_BUNDLE_INVALID".to_string(),
             message: error.to_string(),
         })?;
+        total = total.saturating_add(file.size());
+        if total > MAX_BUNDLE_BYTES
+            || (file.name() == "bundle.json" && file.size() > MAX_BUNDLE_MANIFEST_BYTES)
+        {
+            return Err(limit_diagnostic());
+        }
         if file.is_dir() {
             continue;
         }
@@ -562,6 +672,14 @@ fn validate_members(
     Ok(seen)
 }
 
+fn limit_diagnostic() -> Diagnostic {
+    Diagnostic {
+        check: "bundle_schema".to_string(),
+        error_code: "RUN_BUNDLE_LIMIT_EXCEEDED".to_string(),
+        message: "bundle exceeds the declared byte or member limit".to_string(),
+    }
+}
+
 fn unsafe_path(name: &str) -> bool {
     name.starts_with('/')
         || name.contains('\\')
@@ -570,11 +688,29 @@ fn unsafe_path(name: &str) -> bool {
 }
 
 fn read_member(archive: &mut ZipArchive<File>, name: &str) -> Result<Vec<u8>> {
-    let mut file = archive
+    let file = archive
         .by_name(name)
         .map_err(|_| err("RUN_BUNDLE_MISSING_ENTRY"))?;
+    read_bounded(file)
+}
+
+fn read_bounded_file(path: &Path) -> Result<Vec<u8>> {
+    if !path.is_file() {
+        return Err(err("TRUST_POLICY_INVALID"));
+    }
+    let file = File::open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(err("TRUST_POLICY_INVALID"));
+    }
+    read_bounded(file)
+}
+
+fn read_bounded(reader: impl Read) -> Result<Vec<u8>> {
     let mut bytes = Vec::new();
-    file.read_to_end(&mut bytes)?;
+    reader.take(MAX_BUNDLE_BYTES + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_BUNDLE_BYTES {
+        return Err(err("RUN_BUNDLE_LIMIT_EXCEEDED"));
+    }
     Ok(bytes)
 }
 
@@ -621,6 +757,7 @@ fn default_bindings() -> BTreeMap<String, Value> {
         "registry_signed",
         "registry_signature_status",
         "registry_provenance_status",
+        "trust_policy_source",
         "registry_authority_id",
         "key_lifecycle_status",
         "backend_capability_declaration_hash",
@@ -641,7 +778,9 @@ fn default_bindings() -> BTreeMap<String, Value> {
             "registry_signed" => Value::Bool(false),
             "backend_capabilities_present" => Value::Bool(false),
             "registry_signature_status" => Value::String("not_applicable".to_string()),
-            "registry_provenance_status" => Value::String("not_evaluated".to_string()),
+            "registry_provenance_status" | "trust_policy_source" => {
+                Value::String("not_evaluated".to_string())
+            }
             "backend_capability_signature_status"
             | "backend_capability_trust_status"
             | "backend_capability_scope_status"
@@ -823,7 +962,7 @@ fn copy_payload_bindings(result: &mut IndependentVerifierResult, manifest: &Valu
 }
 
 fn duplicate_member_name(path: &Path) -> Result<Option<String>> {
-    let bytes = std::fs::read(path)?;
+    let bytes = read_bounded_file(path)?;
     let mut seen = HashSet::new();
     let mut offset = 0usize;
     while offset + 46 <= bytes.len() {

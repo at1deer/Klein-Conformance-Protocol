@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "klein-protocol"
-version = "1.0.0a1"
+version = "1.0.0a3"
 description = "A substrate conformance protocol for physical execution under uncertainty"
 readme = "README.md"
 license = "MIT"
@@ -39,7 +39,8 @@ classifiers = [
 requires-python = ">=3.10,<3.13"
 dependencies = [
     "pydantic>=2.0.0,<3.0.0",
-    "numpy>=1.24.0,<2.0.0",
+    "numpy>=1.24.0,<2.0.0; python_version < '3.12'",
+    "numpy>=1.26.0,<2.0.0; python_version >= '3.12'",
     "networkx>=3.0,<4.0",
 ]
 
@@ -51,18 +52,21 @@ dev = [
     "ruff>=0.1.0",
     "jsonschema>=4.0.0",
     "cryptography>=42",
+    "rfc3161ng>=2.1.3,<3",
     "build>=1.0.0",
     "twine>=5.0.0",
 ]
 crypto = [
     "cryptography>=42",
+    "jsonschema>=4.0.0",
+    "rfc3161ng>=2.1.3,<3",
 ]
 
 [project.urls]
-Homepage = "https://github.com/at1deer/klein"
-Documentation = "https://github.com/at1deer/klein#readme"
-Repository = "https://github.com/at1deer/klein.git"
-Issues = "https://github.com/at1deer/klein/issues"
+Homepage = "https://github.com/at1deer/Klein-Conformance-Protocol"
+Documentation = "https://github.com/at1deer/Klein-Conformance-Protocol#readme"
+Repository = "https://github.com/at1deer/Klein-Conformance-Protocol.git"
+Issues = "https://github.com/at1deer/Klein-Conformance-Protocol/issues"
 
 [project.scripts]
 klein-sim = "klein.sim.runner:main"
@@ -76,6 +80,7 @@ klein-run-manifest = "klein.tools.run_manifest:main"
 klein-verify-run = "klein.tools.verify_run:main"
 klein-run-bundle = "klein.tools.run_bundle:main"
 klein-verify-bundle = "klein.tools.verify_bundle:main"
+klein-tcc = "klein.tools.tcc:main"
 klein-backend-registry = "klein.tools.backend_registry:main"
 klein-backend-capabilities = "klein.tools.backend_capabilities:main"
 klein-conformance-levels = "klein.tools.conformance_levels:main"
@@ -90,12 +95,17 @@ klein-dmf-backend = "klein.tools.dmf_backend:main"
 klein-opendrop-backend = "klein.tools.opendrop_backend:main"
 klein-timestamp = "klein.tools.timestamp:main"
 klein-attestation = "klein.tools.attestation:main"
+klein = "klein.platform.cli:main"
+klein-studio = "klein.studio.server:main"
+
+[project.gui-scripts]
+klein-studio-app = "klein.studio.launch:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-klein = ["py.typed", "catalogs/*.json"]
+klein = ["py.typed", "catalogs/*.json", "studio/static/*", "sdk/*.md", "sdk/*.py"]
 
 [tool.mypy]
 python_version = "3.10"

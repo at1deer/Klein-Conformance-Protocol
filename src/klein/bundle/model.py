@@ -64,6 +64,9 @@ class RunBundleResult:
     hail_chain_digest: str | None = None
     run_manifest_key_ids: list[str] = field(default_factory=list)
     trust_status: str = "not_evaluated"
+    trust_policy_source: str = "not_evaluated"
+    structural_status: str = "not_evaluated"
+    authorization_status: str = "not_authorized"
     backend_id: str | None = None
     profile_id: str | None = None
     artifact_hash: str | None = None
@@ -124,6 +127,9 @@ class RunBundleResult:
             "hail_chain_digest": self.hail_chain_digest,
             "run_manifest_key_ids": self.run_manifest_key_ids,
             "trust_status": self.trust_status,
+            "trust_policy_source": self.trust_policy_source,
+            "structural_status": self.structural_status,
+            "authorization_status": self.authorization_status,
             "backend_id": self.backend_id,
             "profile_id": self.profile_id,
             "artifact_hash": self.artifact_hash,

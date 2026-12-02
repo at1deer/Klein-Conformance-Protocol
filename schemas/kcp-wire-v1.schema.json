@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://klein.dev/schemas/kcp-wire-v1.schema.json",
+  "title": "KCP wire v1 message",
+  "type": "object",
+  "required": ["v", "type"],
+  "properties": {
+    "v": {"const": 1},
+    "type": {
+      "enum": [
+        "hello",
+        "hello_ack",
+        "capabilities_query",
+        "capabilities",
+        "topology_query",
+        "topology",
+        "health_query",
+        "health",
+        "submit",
+        "ack",
+        "observe_query",
+        "observation",
+        "stop",
+        "reset",
+        "disturb",
+        "error"
+      ]
+    },
+    "protocols": {"type": "array", "items": {"type": "string"}},
+    "selected_protocol": {"const": "kcp.wire.v1"},
+    "corr": {},
+    "exec_id": {"type": "string"},
+    "operation": {"type": "string"},
+    "idempotent": {"type": "boolean"},
+    "safe_to_retry": {"type": "boolean"},
+    "status": {"enum": ["applied", "rejected", "uncertain"]},
+    "quality": {"enum": ["modeled", "measured", "missing", "uncertain"]},
+    "energizes_high_voltage": {"type": "boolean"}
+  },
+  "description": "One JSON object per UTF-8 line. Duplicate object keys are rejected. A modeled observation is not a measurement. This schema does not authorize a device."
+}

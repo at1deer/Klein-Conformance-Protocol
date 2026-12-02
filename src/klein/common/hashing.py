@@ -58,6 +58,22 @@ def parse_ijson(payload: str) -> Any:
     )
 
 
+def enforce_json_depth(value: Any, limit: int = 32) -> None:
+    """Reject documents whose nesting can exhaust the parser."""
+
+    def walk(item: Any, depth: int) -> None:
+        if depth > limit:
+            raise ValueError("JSON nesting exceeds the limit")
+        if isinstance(item, dict):
+            for child in item.values():
+                walk(child, depth + 1)
+        elif isinstance(item, list):
+            for child in item:
+                walk(child, depth + 1)
+
+    walk(value, 0)
+
+
 def sha256_bytes(payload: bytes) -> str:
     """Return a bare SHA-256 hex digest."""
     return hashlib.sha256(payload).hexdigest()

@@ -1,0 +1,8 @@
+{
+  "contract_id": "imported-latch",
+  "profile": "klein.profile.imported.v1",
+  "transitions": [
+    {"source": "idle", "action": "shift", "destination": "shifted", "observation": "shifted"},
+    {"source": "shifted", "action": "seat", "destination": "seated", "observation": "seated"}
+  ]
+}

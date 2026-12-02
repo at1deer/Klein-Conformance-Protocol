@@ -1,0 +1,158 @@
+{
+  "schema_version": "klein.tcc.withdrawal_problem.v1",
+  "jurisdiction": "PLANNING_MODEL",
+  "physical_execution_proved": false,
+  "model_id": "rigid-observed",
+  "state_count": 20,
+  "initial": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "generators": {},
+  "max_material_cost": 0,
+  "max_programs": 2,
+  "controller_observations": [
+    "a",
+    "a",
+    "b",
+    "b",
+    "other",
+    "other",
+    "other",
+    "other",
+    "other",
+    "other",
+    "other",
+    "other",
+    "other",
+    "other",
+    "other",
+    "other",
+    "other",
+    "other",
+    "other",
+    "other"
+  ],
+  "fault_worlds": [
+    {
+      "name": "shift-p0",
+      "outcomes": {
+        "gate-a": [
+          0,
+          1,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "gate-b": [
+          null,
+          null,
+          2,
+          3,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "gate-c": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          null,
+          null
+        ]
+      }
+    }
+  ],
+  "goal": [
+    0,
+    1,
+    2,
+    3,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17
+  ],
+  "protected_pairs": [
+    [
+      0,
+      1
+    ],
+    [
+      0,
+      2
+    ],
+    [
+      0,
+      3
+    ],
+    [
+      1,
+      2
+    ],
+    [
+      1,
+      3
+    ],
+    [
+      2,
+      3
+    ]
+  ],
+  "protection_stage": "prepared",
+  "examiner": null
+}

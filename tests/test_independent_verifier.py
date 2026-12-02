@@ -152,3 +152,82 @@ def _bundle_json_with_hashes(source: Path, payloads: dict[str, bytes]) -> bytes:
     for key, payload in payloads.items():
         bundle["hashes"][key] = f"sha256:{hashlib.sha256(payload).hexdigest()}"
     return json.dumps(bundle, indent=2, sort_keys=True).encode()
+
+
+def test_missing_required_capabilities_cannot_be_reported_as_pass(tmp_path: Path, capsys) -> None:
+    bundle = _bundle(tmp_path)
+    assert verify_bundle_main([str(bundle), "--require-backend-capabilities", "--json"]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["overall_status"] == "fail"
+    assert result["bindings"]["run_bundle_status"] == "fail"
+    assert any(error["error_code"] == "BACKEND_CAPABILITY_REQUIRED" for error in result["errors"])
+
+
+def test_independent_verifier_preserves_lower_gate_failure(tmp_path: Path, monkeypatch) -> None:
+    import klein.verifier.independent as module
+    from klein.bundle import verify_run_bundle
+
+    bundle = _bundle(tmp_path)
+    lower = verify_run_bundle(bundle)
+    assert lower.ok
+    lower.artifact_schema_status = "fail"
+    lower.overall_status = "fail"
+    lower.add_error("ARTIFACT_SCHEMA_INVALID", "fixture", check="artifact_schema_status")
+    monkeypatch.setattr(module, "verify_run_bundle", lambda *args, **kwargs: lower)
+
+    result = verify_bundle_independently(bundle)
+
+    assert not result.ok
+    assert result.bindings["run_bundle_status"] == "fail"
+    assert any(error["check"] == "artifact_schema_status" for error in result.errors)
+
+
+def test_distinguish_bundled_and_caller_supplied_policy(tmp_path: Path) -> None:
+    bundle = _bundle(tmp_path)
+    original = VECTOR_012 / "manifest/trust_policy.json"
+    bundled = verify_bundle_independently(bundle)
+    external = verify_bundle_independently(bundle, trust_policy_path=original)
+    assert bundled.ok and external.ok
+    assert bundled.bindings["trust_policy_source"] == "bundled"
+    assert external.bindings["trust_policy_source"] == "externally_supplied"
+    outside = tmp_path / "external-policy.json"
+    policy = json.loads(original.read_text())
+    policy["trusted_keys"][0]["trust_scope"]["backend_ids"] = ["unrelated-backend"]
+    outside.write_text(json.dumps(policy))
+    denied = verify_bundle_independently(bundle, trust_policy_path=outside)
+    assert not denied.ok
+    assert denied.bindings["trust_policy_source"] == "externally_supplied"
+
+
+def test_archive_and_manifest_limits_fail_closed(tmp_path: Path) -> None:
+    from klein.bundle import verify_run_bundle
+
+    malformed = tmp_path / "malformed.kcprun"
+    malformed.write_bytes(b"not a zip")
+    assert not verify_run_bundle(malformed).ok
+    duplicate = tmp_path / "duplicate-key.kcprun"
+    with zipfile.ZipFile(duplicate, "w") as archive:
+        archive.writestr("bundle.json", '{"bundle_version":1,"bundle_version":1}')
+    assert not verify_run_bundle(duplicate).ok
+    large = tmp_path / "large-manifest.kcprun"
+    with zipfile.ZipFile(large, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("bundle.json", b" " * (1024 * 1024 + 1))
+    assert not verify_run_bundle(large).ok
+
+
+def test_missing_required_signed_registry_is_not_success(tmp_path: Path) -> None:
+    outcome = verify_bundle_independently(_bundle(tmp_path), require_signed_registry=True)
+    assert not outcome.ok
+    assert outcome.checks["backend_identity_registry"] == "fail"
+    assert any(
+        error["error_code"] == "BACKEND_IDENTITY_REGISTRY_REQUIRED" for error in outcome.errors
+    )
+
+
+def test_packaged_report_schema_does_not_depend_on_cwd(monkeypatch, tmp_path: Path) -> None:
+    from importlib.resources import files
+
+    schema = files("klein").joinpath("catalogs", "conformance_report.schema.json")
+    expected = json.loads(Path("schemas/conformance_report.schema.json").read_text())
+    monkeypatch.chdir(tmp_path)
+    assert json.loads(schema.read_text()) == expected

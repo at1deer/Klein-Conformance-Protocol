@@ -1,3 +1,5 @@
+pub mod backend;
+pub mod certificate;
 pub mod bundle;
 pub mod canonical;
 pub mod capabilities;
@@ -5,5 +7,8 @@ pub mod errors;
 pub mod fixtures;
 pub mod hail_chain;
 pub mod manifest;
+pub mod mldsa;
+pub mod package;
+pub mod platform;
 pub mod registry;
 pub mod trust_policy;

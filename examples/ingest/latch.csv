@@ -1,0 +1,3 @@
+source,action,destination,observation
+idle,shift,shifted,shifted
+shifted,seat,seated,seated

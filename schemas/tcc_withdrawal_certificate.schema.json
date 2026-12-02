@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "controller": {
+      "maxProperties": 16,
+      "minProperties": 1,
+      "patternProperties": {
+        "^[A-Za-z0-9_.:-]{1,64}$": {
+          "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+          "type": "string"
+        }
+      },
+      "title": "Controller",
+      "type": "object"
+    },
+    "examiner": {
+      "anyOf": [
+        {
+          "maxProperties": 64,
+          "patternProperties": {
+            "^[A-Za-z0-9_.:-]{1,64}$": {
+              "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Examiner"
+    },
+    "jurisdiction": {
+      "const": "PLANNING_MODEL",
+      "title": "Jurisdiction",
+      "type": "string"
+    },
+    "kind": {
+      "const": "FEASIBILITY",
+      "title": "Kind",
+      "type": "string"
+    },
+    "material_cost": {
+      "maximum": 256,
+      "minimum": 0,
+      "title": "Material Cost",
+      "type": "integer"
+    },
+    "material_word": {
+      "items": {
+        "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+        "type": "string"
+      },
+      "maxItems": 256,
+      "title": "Material Word",
+      "type": "array"
+    },
+    "model_digest": {
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "title": "Model Digest",
+      "type": "string"
+    },
+    "physical_execution_proved": {
+      "const": false,
+      "title": "Physical Execution Proved",
+      "type": "boolean"
+    },
+    "schema_version": {
+      "const": "klein.tcc.withdrawal_certificate.v1",
+      "title": "Schema Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "jurisdiction",
+    "physical_execution_proved",
+    "schema_version",
+    "kind",
+    "model_digest",
+    "material_word",
+    "material_cost",
+    "controller",
+    "examiner"
+  ],
+  "title": "WithdrawalCertificate",
+  "type": "object"
+}

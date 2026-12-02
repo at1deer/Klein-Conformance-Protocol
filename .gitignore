@@ -122,6 +122,8 @@ Thumbs.db
 # Project-specific
 *.kleinc.tmp
 *.hail.jsonl
+packaging/windows/payload/
+packaging/windows/output/
 
 # Local-only internal and draft documentation
 RELEASE_MANIFEST.md

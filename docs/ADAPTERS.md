@@ -86,3 +86,11 @@ dry-run adapter skeleton
 ```
 
 Do not treat current adapters as production drivers or hardware certification.
+
+## Commissioning
+
+`klein.devices.commissioning.assess_commissioning` is the gate in front of a device session.
+An emulator session still needs an operator and a closed interlock, and it still cannot request
+high voltage. Serial, OpenDrop, EWOD, COM, and TTY targets are refused. Setting
+`physical_protocol_verified` does not enable a physical protocol. `energize` stays false and
+`physical_validation` stays outstanding. No port is opened and no equipment is purchased.

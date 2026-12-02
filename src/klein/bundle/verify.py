@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any
+from zipfile import BadZipFile
 
 from klein.artifacts import ArtifactValidationError, canonical_artifact_hash, validate_artifact
 from klein.bundle.archive import load_bundle_source
@@ -25,6 +26,7 @@ def verify_run_bundle(
     bundle_path: Path,
     *,
     backend_registry_path: Path | None = None,
+    trust_policy_path: Path | None = None,
     require_signed_registry: bool = False,
     require_backend_capabilities: bool = False,
 ) -> RunBundleResult:
@@ -40,10 +42,14 @@ def verify_run_bundle(
         _verify_entry_hashes(result, source.root, source.bundle)
         if result.bundle_entry_hash_status == "pass":
             _verify_artifact_entry(result, source.root / str(source.bundle.entries["artifact"]))
+            if trust_policy_path is not None and trust_policy_path.resolve().is_relative_to(source.root.resolve()):
+                raise RunBundleError("RUN_BUNDLE_INVALID", "caller-supplied trust policy must be outside the bundle directory")
+            policy_path = trust_policy_path or source.root / str(source.bundle.entries["trust_policy"])
+            result.trust_policy_source = "externally_supplied" if trust_policy_path is not None else "bundled"
             signed = verify_signed_conformance(
                 hail_path=source.root / str(source.bundle.entries["hail"]),
                 manifest_path=source.root / str(source.bundle.entries["run_manifest"]),
-                trust_policy_path=source.root / str(source.bundle.entries["trust_policy"]),
+                trust_policy_path=policy_path,
                 artifact_path=source.root / str(source.bundle.entries["artifact"]),
                 conformance_report_path=_optional_path(source.root, source.bundle.entries.get("conformance_report")),
                 backend_registry_path=backend_registry_path
@@ -72,6 +78,7 @@ def verify_run_bundle(
                 source.bundle,
                 backend_registry_path
                 or _optional_path(source.root, source.bundle.entries.get("backend_registry")),
+                trust_policy_path=policy_path,
                 require_backend_capabilities=require_backend_capabilities,
             )
             if not signed.ok:
@@ -87,9 +94,13 @@ def verify_run_bundle(
             and result.bundle_entry_hash_status == "pass"
             and result.artifact_schema_status == "pass"
             and result.signed_conformance_status == "pass"
-            and result.backend_capability_scope_status in {"pass", "not_evaluated", "not_applicable"}
+            and result.backend_capability_scope_status in {"pass", "not_applicable"}
+            and (not require_backend_capabilities or result.backend_capabilities_present)
+            and result.conformance_level_error_code is None
+            and not result.errors
             else "fail"
         )
+        _set_authorization(result)
         return result
     except RunBundleError as exc:
         check = _check_for_error(exc.error_code)
@@ -98,6 +109,10 @@ def verify_run_bundle(
         else:
             result.bundle_entry_hash_status = "fail"
         result.add_error(exc.error_code, str(exc), check=check)
+        result.overall_status = "fail"
+        return result
+    except (OSError, ValueError, TypeError, RuntimeError, BadZipFile, NotImplementedError) as exc:
+        result.add_error("RUN_BUNDLE_INVALID", str(exc), check="bundle_schema_status")
         result.overall_status = "fail"
         return result
     finally:
@@ -180,6 +195,7 @@ def _verify_backend_capabilities(
     bundle: RunBundle,
     backend_registry_path: Path | None,
     *,
+    trust_policy_path: Path,
     require_backend_capabilities: bool,
 ) -> None:
     capability_path = _optional_path(root, bundle.entries.get("backend_capabilities"))
@@ -200,7 +216,7 @@ def _verify_backend_capabilities(
         declaration = load_backend_capability_declaration(capability_path)
         level_result = verify_capability_declared_levels(declaration)
         registry = None if backend_registry_path is None else load_backend_identity_registry(backend_registry_path)
-        trust_policy = load_trust_policy(root / str(bundle.entries["trust_policy"]))
+        trust_policy = load_trust_policy(trust_policy_path)
         manifest = json.loads((root / str(bundle.entries["run_manifest"])).read_text(encoding="utf-8"))
         payload = manifest.get("payload", {}) if isinstance(manifest, dict) else {}
         verification = verify_backend_capability_declaration(
@@ -227,10 +243,16 @@ def _verify_backend_capabilities(
     result.backend_capability_scope_status = verification.capability_scope_status
     result.backend_capability_error_code = verification.error_code
     result.declared_conformance_levels = level_result.declared_levels
-    result.verified_conformance_levels = level_result.verified_levels
+    result.verified_conformance_levels = level_result.verified_levels if verification.ok else []
     result.conformance_level_catalog_status = level_result.catalog_status
     result.conformance_level_dependency_status = level_result.dependency_status
     result.conformance_level_error_code = level_result.error_code
+    if not level_result.ok:
+        result.add_error(
+            level_result.error_code or "CONFORMANCE_LEVEL_CLAIM_INVALID",
+            level_result.message or "invalid conformance level claim",
+            check="conformance_level_catalog_status",
+        )
     if not verification.ok:
         result.add_error(
             verification.error_code or "BACKEND_CAPABILITY_DECLARATION_INVALID",
@@ -259,6 +281,31 @@ def _resolved_entry(root: Path, bundle_path: Path, bundle_format: str, entry: st
 
 def _optional_path(root: Path, entry: str | None) -> Path | None:
     return root / entry if entry is not None else None
+
+
+def _set_authorization(result: RunBundleResult) -> None:
+    """A bundled trust policy can support structural checks. It does not authorize."""
+
+    result.structural_status = result.overall_status
+    if (
+        result.trust_policy_source == "externally_supplied"
+        and result.trust_status == "pass"
+        and result.overall_status == "pass"
+    ):
+        result.authorization_status = "authorized"
+        return
+    if result.trust_policy_source == "bundled":
+        result.authorization_status = "bundled_policy_not_authorizing"
+        if result.overall_status == "pass":
+            result.warnings.append(
+                {
+                    "check": "authorization_status",
+                    "error_code": "BUNDLED_TRUST_NOT_AUTHORIZING",
+                    "message": "bundled trust policy does not authorize the bundle",
+                }
+            )
+        return
+    result.authorization_status = "not_authorized"
 
 
 def _check_for_error(error_code: str) -> str:

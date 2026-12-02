@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -17,6 +18,11 @@ VALID_BUNDLE = Path("tests/fixtures/run_bundle/valid_signed_run.kcprun")
 def _cargo() -> str:
     cargo = shutil.which("cargo")
     if cargo is None:
+        candidate = Path.home() / ".cargo" / "bin" / ("cargo.exe" if sys.platform == "win32" else "cargo")
+        if candidate.is_file():
+            cargo = str(candidate)
+            os.environ["PATH"] = str(candidate.parent) + os.pathsep + os.environ.get("PATH", "")
+    if cargo is None:
         pytest.skip("cargo is not available")
     return cargo
 
@@ -26,6 +32,7 @@ def test_rust_verifier_cross_language_fixtures() -> None:
         [
             _cargo(),
             "run",
+            "--locked",
             "--manifest-path",
             str(RUST_MANIFEST),
             "--",
@@ -45,6 +52,7 @@ def test_rust_verifier_valid_bundle_cli() -> None:
         [
             _cargo(),
             "run",
+            "--locked",
             "--manifest-path",
             str(RUST_MANIFEST),
             "--",
@@ -65,6 +73,7 @@ def test_rust_verifier_bundle_json_matches_independent_schema() -> None:
         [
             _cargo(),
             "run",
+            "--locked",
             "--manifest-path",
             str(RUST_MANIFEST),
             "--",

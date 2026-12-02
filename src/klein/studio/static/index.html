@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Klein Studio</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header>
+    <h1>Klein Studio</h1>
+    <p class="banner">Simulation workspace. Hardware actuation is not enabled.</p>
+  </header>
+  <main class="layout">
+    <section>
+      <h2>Project</h2>
+      <label>Example <select id="example"></select></label>
+      <button id="load" type="button">Load example</button>
+      <h2>Budget</h2>
+      <div id="budgets"></div>
+      <button id="plan" type="button">Plan</button>
+      <button id="design" type="button">Search edits</button>
+      <label>Declared table <input id="table" type="file" accept=".csv,text/csv"></label>
+      <button id="undo" class="secondary" type="button">Undo</button>
+      <label><input id="ack" type="checkbox"> Operator acknowledgement for simulation</label>
+      <label><input id="recover" type="checkbox"> Execute the certified correction</label>
+      <label><input id="disturb" type="checkbox"> Inject the declared relapse and correct again</label>
+      <button id="run" type="button">Simulate</button>
+    </section>
+    <section>
+      <h2>Status</h2>
+      <div id="status">No contract loaded.</div>
+      <h2>Contract</h2>
+      <table id="summary"></table>
+      <h2>Substrate</h2>
+      <p id="notes"></p>
+      <label>View
+        <select id="view-mode">
+          <option value="auto">Automatic</option>
+          <option value="graph">Graph</option>
+          <option value="electrodes">Electrodes</option>
+          <option value="modules">Modules</option>
+        </select>
+      </label>
+      <p class="hint">Positions are a view of the planning model. They are not geometry and they are not measurements.</p>
+      <div id="canvas-wrap">
+        <svg id="canvas" viewBox="0 0 640 420" role="img" aria-label="Substrate view"></svg>
+      </div>
+      <div class="zoom">
+        <button id="zoom-out" class="secondary" type="button">Zoom out</button>
+        <button id="zoom-in" class="secondary" type="button">Zoom in</button>
+        <span id="zoom-label">100%</span>
+      </div>
+      <h2>Inspector</h2>
+      <div id="inspector">Select a state.</div>
+      <h2>Declared edges</h2>
+      <ul id="topology"></ul>
+      <button id="save" type="button">Save project</button>
+      <h2>Result</h2>
+      <label>Import evidence <input id="import-evidence" type="file" accept="application/json"></label>
+      <h3>Controller timeline</h3>
+      <ol id="timeline"></ol>
+      <h3>Examiner view</h3>
+      <p class="hint">The examiner view shows disclosed examiner observations only. It does not show the hidden state.</p>
+      <ol id="examiner"></ol>
+      <div id="result"></div>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>

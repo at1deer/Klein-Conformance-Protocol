@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -56,7 +55,7 @@ def load_trust_policy(path: str | Path) -> dict[str, Any]:
     """Load a Trust Policy v1 JSON object."""
     try:
         policy = parse_ijson(Path(path).read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
+    except (ValueError, RecursionError) as exc:
         raise TrustPolicyError("TRUST_POLICY_INVALID", f"trust policy JSON parse failed: {exc}") from exc
     if not isinstance(policy, dict):
         raise TrustPolicyError("TRUST_POLICY_SCHEMA_INVALID", "trust policy must be a JSON object")

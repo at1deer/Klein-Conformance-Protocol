@@ -1,0 +1,118 @@
+{
+  "source_archive": "Klein-Conformance-Protocol-main.zip",
+  "source_archive_sha256": "d728989a1e30d82fc42903194187df2edab9f0b624ce691942df96cfa3147a66",
+  "files": {
+    "tae000.py": {
+      "source_sha256": "db8410781633d67f297ac1eadbdcb30409372be7df30de997e7963eb560a3f4c",
+      "stdout_sha256": "cf551b23b26e9431b2c065547dbeff70ba55c3614f2e2ef140c8364887cc0756",
+      "reported_output_digest": null,
+      "status": "0 5",
+      "replay_input_byte_identical": true
+    },
+    "tae001_changing_field.py": {
+      "source_sha256": "78d10cdc8665750a37565799375bffc3061a9c372761dcd45b1dbf083bead12b",
+      "stdout_sha256": "2001532cd5f26a6d0f76cefa3cf16d5461ddf456fd4305131387279d4b9410ab",
+      "reported_output_digest": "46ece9d7024605e0e47bccd5d1f379f338a00690317d946e647b6d7ffcbd951d",
+      "status": "0 6",
+      "replay_input_byte_identical": true
+    },
+    "tae002_synchronizing_field.py": {
+      "source_sha256": "c8aed03e3189f5ef5067769dbe96786541e5de9afde2d0e0d5658962f594e7d7",
+      "stdout_sha256": "163e7f7fc424edc98c71a50a129eebf80bddf90360936aa578b943d459994491",
+      "reported_output_digest": "1689ad1e2a63899d7f29a2e96d678c2efd3662ff45fa245c6da171d6ecefa825",
+      "status": "0 3",
+      "replay_input_byte_identical": true
+    },
+    "tae003_action_distribution.py": {
+      "source_sha256": "56ec1342bc3a69d75805d1d828f45fa0e8301e204efb23d4982e1ac6681db653",
+      "stdout_sha256": "acf2fffddbff11ab3aa6efc127c6e8e4a66372832be97076384193442b9430d1",
+      "reported_output_digest": "8c0bf5f7ea7497839fe80a69614be8362d9c372a23985fc91322fa21b8b83965",
+      "status": "0 3",
+      "replay_input_byte_identical": true
+    },
+    "tae004_union_of_fields.py": {
+      "source_sha256": "662678890b3e37ed595af8b8acb8e5d6ff288463ce098166c752edf5e0a5ed34",
+      "stdout_sha256": "764f1a9f3a7008caaf27628865ba8424aaadce8b3ea87410f55cfa4e759cd3bf",
+      "reported_output_digest": "0d3103b86f1d584772757591570782362e0fa6cbaa8dcb9cd83fc680667b7c63",
+      "status": "0 3",
+      "replay_input_byte_identical": true
+    },
+    "tae005_independent_examiner.py": {
+      "source_sha256": "2b0837c9d9bae6d0843864144c2e9a4b85b4f571172aea1bb8c39d8a01cb12cc",
+      "stdout_sha256": "caf176a3138a5910c5c69010d8423752378b7c8b49ea8969e5ec17da392fdb18",
+      "reported_output_digest": "623f83895d17989aeacfb3e22a629ec34004f370742a703a0e5888360f87052d",
+      "status": "0 2",
+      "replay_input_byte_identical": true
+    },
+    "tae006_adversarial_suite.py": {
+      "source_sha256": "018fa0eb366fe55935bbce5d5a8177877cebb0ff5c98412ab0e8ce9df6c0159b",
+      "stdout_sha256": "34318bd8193dae73d8592c419fc9ff677cfa096811324b201f455eac49813af8",
+      "reported_output_digest": "6d9fb2594ab668a3762ab4b356e73c64e1458e9adcb83e5fa32351d8ea339fa1",
+      "status": "0 3",
+      "replay_input_byte_identical": true
+    },
+    "tae008a_binary_fiber.py": {
+      "source_sha256": "9a1daff8f40419e6f0cda5fafee721ec48ea31088ede33d1df59b7b89c2bda36",
+      "stdout_sha256": "a841e524c4f3ff40eec3c390d95c54f9daa5184f06ea785c73df6ab594482caa",
+      "reported_output_digest": "4463ab3574a010cf079714cf6abb031879a67c391a0b094871a34c2e65ecd8a1",
+      "status": "0 6",
+      "replay_input_byte_identical": true
+    },
+    "tae008b_policy_languages.py": {
+      "source_sha256": "34412cd0b2fe7a4347da394a11ce776eb7e662b319c9a9fdfea6117ac25b77c0",
+      "stdout_sha256": "8bdf02d43a79c0eaa25747731e8cc8fa959aa754d6cf876f930d4fec30029589",
+      "reported_output_digest": "372f420a3862ed245530326ef2859ca1b46ea067a349dcf1f30e864eb0406081",
+      "status": "0 3",
+      "replay_input_byte_identical": true
+    },
+    "tae008c_reversible_withdrawal.py": {
+      "source_sha256": "2221b45b54736462310de465a596f0ff91b3b4bcf1ef43cc9d633d1143e56ac9",
+      "stdout_sha256": "47d808b210717955fd2ea1180ac286628f654e10fc02cbe9a172ef16816fa0d3",
+      "reported_output_digest": "0e0fefcd795b63863a93f9b10810a3acd58263809576421393b029f37a68ced8",
+      "status": "0 3",
+      "replay_input_byte_identical": true
+    },
+    "tae008d_unrestricted_contracts.py": {
+      "source_sha256": "0721bedfa2df58459a8e4e5bcc646ce7270b08157476d5bf37aaf082db173f35",
+      "stdout_sha256": "fed03c9a904d741fda509914b08ef1c79115f77a91522a6c434455e0f5af7c55",
+      "reported_output_digest": "6a51076ad56031e45c3c24d1d088419be5aaff3f2549a8f3d54e5facb1f9fb9d",
+      "status": "0 5",
+      "replay_input_byte_identical": true
+    },
+    "src/klein/tcc/engine.py": {
+      "source_sha256": "58267cde2c71ffe2e171ca8eb7b1a3e3293ae7be2df5125301c06c51335ca427"
+    },
+    "src/klein/tcc/model.py": {
+      "source_sha256": "0e0acffde1fbacacf69fdcff4f3b9d25ea1d44e161f96fba4cc5a8b0951c2cae"
+    },
+    "src/klein/tcc/checker.py": {
+      "source_sha256": "e71fff2134372d5f2226cecf752d124d6492b2c6e7089731dcb5e20db38bf293"
+    },
+    "src/klein/tcc/__init__.py": {
+      "source_sha256": "0a8f37795c450a37ec51821bbe51d3d5bc0221fd49220a0d1cc00a56be6c8a74"
+    },
+    "tests/test_tcc_conformance.py": {
+      "source_sha256": "d0d7f761bcea20c6b6ba908b88bce4d4d6f9fc109d14af2adf4e7d73baae21f9"
+    },
+    "tests/test_tcc_recovery_008f.py": {
+      "source_sha256": "40a3525bd15ff03bf6e69eee5e38c8c651c7bd66bdd04429e1d22efc7e6adbd4"
+    }
+  },
+  "test_results": {
+    "original": {
+      "passed": 443,
+      "skipped": 7,
+      "failed": 0
+    },
+    "default_after": {
+      "passed": 447,
+      "skipped": 7,
+      "failed": 0
+    },
+    "full_conformance_after": {
+      "passed": 445,
+      "skipped": 9,
+      "failed": 0
+    }
+  }
+}

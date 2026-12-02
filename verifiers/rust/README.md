@@ -64,10 +64,16 @@ cargo run --manifest-path verifiers/rust/Cargo.toml -- verify-bundle tests/fixtu
 
 Bundle security behavior matches the Python reference posture for the checked cases: path traversal, absolute paths, duplicate members, missing declared entries, undeclared files, hash mismatches, and unsupported formats are rejected.
 
-Trust Policy v1 behavior is tested for trusted scope, wrong backend/profile scope, revoked keys, unknown keys, and missing policy. Bundle verification currently requires a bundled trust policy; no-policy manifest-only verification is not a supported Rust mode.
+Trust Policy v1 behavior is tested for trusted scope, wrong backend/profile scope, revoked keys, unknown keys, and missing policy. Run-bundle verification requires an integrity-checked bundled policy member.
+Use `verify-bundle --trust-policy PATH` to verify under a policy supplied by the
+operator; JSON bindings report which policy source was used. Use
+`--require-backend-capabilities` and `--require-signed-registry` when those
+checks are mandatory. No-policy manifest-only verification is not supported.
 
 Backend Identity Registry v1 behavior is tested for valid identity resolution, signed registry provenance, missing backend, key mismatch, revoked keys, and registry-backed bundle verification. Registry resolution is not global PKI or hardware attestation.
 
 This implementation is intentionally narrow: it is not a simulator, not a conformance runner, not a
 TSA/RFC 3161 verifier, not a TPM/TEE quote verifier, and not a physical truth or hardware
 attestation system.
+
+The Rust slice does not verify the new finite TCC withdrawal certificate format.

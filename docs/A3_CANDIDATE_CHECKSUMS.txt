@@ -1,0 +1,8 @@
+SUPERSEDED
+
+The SHA-256 values previously recorded in this file described local archives
+built from commit 970d6e7. They are not the checksums of the current
+candidate. Those historical lines remain in git history.
+
+The sealed candidate is commit 5f5bb1a41e75c0d4fc5339082e36c0b4f83a32d5.
+Its checksums are in docs/RELEASE_1.0.0a3_CHECKSUMS.txt.

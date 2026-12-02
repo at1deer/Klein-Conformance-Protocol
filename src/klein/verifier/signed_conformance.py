@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import json
+from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
@@ -46,6 +46,13 @@ def verify_signed_conformance(
     manifest = _load_manifest(result, manifest_path)
     trust_policy = _load_policy(result, trust_policy_path)
     backend_registry = _load_registry(result, backend_registry_path)
+    if require_signed_registry and backend_registry_path is None:
+        result.backend_identity_registry_status = "fail"
+        result.add_error(
+            "BACKEND_IDENTITY_REGISTRY_REQUIRED",
+            "signed registry verification requires a registry artifact",
+            check="backend_identity_registry_status",
+        )
 
     if manifest is not None:
         _extract_manifest_fields(result, manifest)
@@ -273,7 +280,7 @@ def _verify_signature_and_trust(
     result.registry_authority_id = verification.registry_authority_id
     result.key_lifecycle_status = verification.key_lifecycle_status
     result.manifest_key_ids = list(verification.verified_key_ids)
-    result.trusted_key_ids = list(verification.verified_key_ids) if verification.trust_status == "trusted" else []
+    result.trusted_key_ids = list(verification.trusted_key_ids)
     if not verification.ok:
         result.add_error(
             verification.error_code or "RUN_MANIFEST_INVALID",
@@ -335,7 +342,7 @@ def _verify_report_binding(
         return
     try:
         report = parse_ijson(conformance_report_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         result.report_binding_status = "fail"
         result.add_error("RUN_MANIFEST_INVALID", str(exc), check="report_binding_status")
         return
@@ -350,8 +357,8 @@ def _verify_report_binding(
     try:
         from jsonschema import Draft7Validator
 
-        schema_path = Path("schemas/conformance_report.schema.json")
-        schema = parse_ijson(schema_path.read_text(encoding="utf-8"))
+        schema_text = files("klein").joinpath("catalogs", "conformance_report.schema.json").read_text(encoding="utf-8")
+        schema = parse_ijson(schema_text)
         Draft7Validator(schema).validate(report)
     except Exception as exc:  # noqa: BLE001 - normalize optional report validation failures.
         result.report_binding_status = "fail"
@@ -399,7 +406,15 @@ def _finish(result: SignedConformanceResult) -> SignedConformanceResult:
         result.trust_status,
         result.artifact_binding_status,
     ]
-    result.overall_status = "pass" if all(status == "pass" for status in required_statuses) else "fail"
+    result.overall_status = (
+        "pass"
+        if all(status == "pass" for status in required_statuses)
+        and result.report_binding_status in {"pass", "not_applicable"}
+        and result.backend_identity_registry_status in {"pass", "not_applicable"}
+        and result.backend_identity_resolution_status in {"pass", "not_applicable"}
+        and not result.errors
+        else "fail"
+    )
     return result
 
 
